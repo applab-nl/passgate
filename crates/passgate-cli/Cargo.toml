@@ -16,12 +16,15 @@ path = "src/main.rs"
 default = []
 # INSECURE: accept any daemon of the same user (fake verifier). Never in release builds (D7).
 insecure-dev = ["dep:passgate-backend-fake"]
+# Verifies the daemon's code signature (INV-8). Needs PASSGATE_TEAM_ID at build time.
+production = ["dep:passgate-backend-macos"]
 
 [dependencies]
 passgate-domain.workspace = true
 passgate-proto.workspace = true
 passgate-backend-api.workspace = true
 passgate-backend-fake = { workspace = true, optional = true }
+passgate-backend-macos = { workspace = true, optional = true }
 anyhow.workspace = true
 clap.workspace = true
 serde.workspace = true

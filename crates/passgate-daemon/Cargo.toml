@@ -16,6 +16,9 @@ path = "src/main.rs"
 default = []
 # INSECURE: allows the fake backend and fake vault. Never in release builds (D7).
 insecure-dev = ["dep:passgate-backend-fake", "dep:passgate-testkit"]
+# Production backends: Touch ID + Secure Enclave (macOS) and the real Proton
+# vault. Needs PASSGATE_TEAM_ID at build time (packaging/macos/build-app.sh).
+production = ["dep:passgate-backend-macos", "dep:passgate-proton"]
 
 [dependencies]
 passgate-domain.workspace = true
@@ -23,6 +26,8 @@ passgate-proto.workspace = true
 passgate-backend-api.workspace = true
 passgate-backend-fake = { workspace = true, optional = true }
 passgate-testkit = { workspace = true, optional = true }
+passgate-backend-macos = { workspace = true, optional = true }
+passgate-proton = { workspace = true, optional = true }
 anyhow.workspace = true
 async-trait.workspace = true
 clap.workspace = true

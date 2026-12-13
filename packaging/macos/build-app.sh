@@ -5,7 +5,7 @@ source "$(dirname "$0")/common.sh"
 require TEAM_ID
 cd "$ROOT"
 for arch in $ARCHS; do
-  PASSGATE_TEAM_ID="$TEAM_ID" cargo build --release --locked --target "$arch" -p passgate-daemon -p passgate-cli
+  PASSGATE_TEAM_ID="$TEAM_ID" cargo build --release --locked --target "$arch" -p passgate-daemon -p passgate-cli --features passgate-daemon/production,passgate-cli/production
 done
 scripts/check-release-features.sh
 rm -rf "$APP" && mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"

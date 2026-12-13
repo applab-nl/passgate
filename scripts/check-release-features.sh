@@ -3,7 +3,11 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 for pkg in passgate-daemon passgate-cli; do
-  if cargo tree -e normal -p "$pkg" --target all 2>/dev/null | grep -q "passgate-backend-fake\|passgate-testkit"; then
+  tree=$(cargo tree -e normal -p "$pkg" --features "$pkg/production" --target all) || {
+    echo "ERROR: cargo tree failed for $pkg" >&2
+    exit 1
+  }
+  if grep -q "passgate-backend-fake\|passgate-testkit" <<<"$tree"; then
     echo "ERROR: $pkg links the fake backend or testkit without insecure-dev" >&2
     exit 1
   fi

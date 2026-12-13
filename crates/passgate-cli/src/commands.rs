@@ -183,9 +183,9 @@ pub async fn run(cli: Cli) -> Result<(), Failure> {
             match call(&socket, Request::Create(item)).await? {
                 Response::Created { id } => {
                     if j {
-                        print_json(&json!({"id": id}))
+                        print_json(&json!({"id": id}));
                     } else {
-                        eprintln!("Created item {id}.")
+                        eprintln!("Created item {id}.");
                     }
                 }
                 r => return Err(Failure::unexpected(&r)),

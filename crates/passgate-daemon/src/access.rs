@@ -62,13 +62,16 @@ impl Daemon {
         let dropped = std::mem::take(&mut st.audit_dropped);
         if dropped > 0 {
             let at = events.first().map_or(self.c.clock.wall(), |e| e.at);
-            events.insert(0, AuditEvent {
-                at,
-                request_id: None,
-                requester: None,
-                operation: None,
-                outcome: AuditOutcome::EventsDropped { count: dropped },
-            });
+            events.insert(
+                0,
+                AuditEvent {
+                    at,
+                    request_id: None,
+                    requester: None,
+                    operation: None,
+                    outcome: AuditOutcome::EventsDropped { count: dropped },
+                },
+            );
         }
         let written = self.c.key_cell.with(|k| self.audit.append(k, &events));
         match written {

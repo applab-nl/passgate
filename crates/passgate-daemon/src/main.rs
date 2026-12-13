@@ -55,7 +55,35 @@ fn components(args: &Args, state_dir: &std::path::Path) -> anyhow::Result<Compon
     })
 }
 
-#[cfg(not(feature = "insecure-dev"))]
+#[cfg(all(feature = "insecure-dev", feature = "production"))]
+compile_error!("`insecure-dev` and `production` must not be enabled together (D7)");
+
+/// The Apple team that signs the daemon; compiled in, never configurable at
+/// runtime (an attacker could otherwise point it at their own team).
+#[cfg(all(not(feature = "insecure-dev"), feature = "production", target_os = "macos"))]
+const TEAM_ID: &str = env!("PASSGATE_TEAM_ID", "build with PASSGATE_TEAM_ID=<team id> (packaging/macos/build-app.sh)");
+
+#[cfg(all(not(feature = "insecure-dev"), feature = "production", target_os = "macos"))]
+fn components(_args: &Args, state_dir: &std::path::Path) -> anyhow::Result<Components> {
+    use passgate_backend_api::KeyCell;
+    use passgate_backend_macos::{MacBackend, MacConfig, MacPeerIdentifier, verify_own_signature};
+
+    // INV-3: refuse to run unless this binary is the genuine signed daemon.
+    verify_own_signature(TEAM_ID).map_err(|e| anyhow::anyhow!("pgated is not correctly signed: {e}"))?;
+    let backend = Arc::new(MacBackend::new(MacConfig::new(TEAM_ID, state_dir.to_path_buf())));
+    let key_cell = KeyCell::new();
+    let vault = passgate_proton::ProtonVault::new(state_dir.join("proton"), key_cell.clone());
+    Ok(Components {
+        approval: backend.clone(),
+        keys: backend,
+        peers: Arc::new(MacPeerIdentifier::new()),
+        vault: Arc::new(vault),
+        key_cell,
+        clock: Arc::new(SystemClock::default()),
+    })
+}
+
+#[cfg(not(any(feature = "insecure-dev", all(feature = "production", target_os = "macos"))))]
 fn components(_args: &Args, _state_dir: &std::path::Path) -> anyhow::Result<Components> {
     bail!("no production backend is available for this platform in this build")
 }

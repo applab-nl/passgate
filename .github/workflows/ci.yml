@@ -51,8 +51,10 @@ jobs:
       - name: Toolchain (from rust-toolchain.toml)
         run: rustup show active-toolchain || rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
-      - name: Release build without insecure-dev
-        run: cargo build --release -p passgate-daemon -p passgate-cli
+      - name: Production release build (without insecure-dev)
+        env:
+          PASSGATE_TEAM_ID: CITEST0000
+        run: cargo build --release -p passgate-daemon -p passgate-cli --features passgate-daemon/production,passgate-cli/production
       - name: Fake backend not linked
         run: scripts/check-release-features.sh
 

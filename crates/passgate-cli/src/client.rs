@@ -23,7 +23,20 @@ fn verifier() -> Result<Box<dyn DaemonVerifier>, Failure> {
     Ok(Box::new(passgate_backend_fake::FakeDaemonVerifier))
 }
 
-#[cfg(not(feature = "insecure-dev"))]
+#[cfg(all(feature = "insecure-dev", feature = "production"))]
+compile_error!("`insecure-dev` and `production` must not be enabled together (D7)");
+
+/// INV-8: only a daemon signed by this team with the daemon's identifier is
+/// accepted. The team id is compiled in.
+#[cfg(all(not(feature = "insecure-dev"), feature = "production", target_os = "macos"))]
+#[allow(clippy::unnecessary_wraps)] // same signature on every platform
+fn verifier() -> Result<Box<dyn DaemonVerifier>, Failure> {
+    const TEAM_ID: &str =
+        env!("PASSGATE_TEAM_ID", "build with PASSGATE_TEAM_ID=<team id> (packaging/macos/build-app.sh)");
+    Ok(Box::new(passgate_backend_macos::MacDaemonVerifier::new(TEAM_ID)))
+}
+
+#[cfg(not(any(feature = "insecure-dev", all(feature = "production", target_os = "macos"))))]
 fn verifier() -> Result<Box<dyn DaemonVerifier>, Failure> {
     Err(Failure::not_genuine("this build has no daemon verifier for this platform"))
 }
