@@ -34,7 +34,7 @@ async fn client_surface(c: &PassClient<TokioContext>, share: &ShareId, id: &Item
     let _: Vec<Item> = c.list_items(share).await?;
     let details = c.view_item(share, id).await?;
     let _: &Item = &details.item;
-    let _: () = c.update_item(share, id, data).await?;
+    let _: () = Box::pin(c.update_item(share, id, data)).await?;
     let _: () = c.trash_item(share, id).await?;
     let _: () = c.logout().await?;
     c.clear_cache().await;
