@@ -6,3 +6,6 @@ packaging/macos/embedded.provisionprofile
 fuzz/target/
 fuzz/corpus/
 fuzz/artifacts/
+*.swp
+*.swo
+*~
