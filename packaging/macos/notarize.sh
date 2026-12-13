@@ -2,7 +2,6 @@
 # Notarizes and staples a zip of Passgate.app plus pgate.
 set -euo pipefail
 source "$(dirname "$0")/common.sh"
-require NOTARY_PROFILE
 ZIP="$DIST/Passgate-$VERSION.zip"
 rm -f "$ZIP"
 # Submit the app AND pgate: a bare CLI binary cannot be stapled, so
@@ -13,9 +12,18 @@ ditto "$APP" "$SUBMIT/Passgate.app"
 cp "$DIST/pgate" "$SUBMIT/pgate"
 ditto -c -k "$SUBMIT" "$DIST/Passgate-submit.zip"
 rm -rf "$SUBMIT"
-xcrun notarytool submit "$DIST/Passgate-submit.zip" --keychain-profile "$NOTARY_PROFILE" --wait
+if [ -n "${NOTARY_KEY_REF:-}" ]; then
+  # App Store Connect API key from Proton Pass, via pgate (one Touch ID).
+  require NOTARY_KEY_ID
+  require NOTARY_ISSUER_ID
+  NOTARY_KEY_B64="$NOTARY_KEY_REF" NOTARY_KEY_ID="$NOTARY_KEY_ID" NOTARY_ISSUER_ID="$NOTARY_ISSUER_ID" \
+    pgate run -- "$HERE/notary-submit.sh" "$DIST/Passgate-submit.zip"
+else
+  require NOTARY_PROFILE
+  xcrun notarytool submit "$DIST/Passgate-submit.zip" --keychain-profile "$NOTARY_PROFILE" --wait
+fi
 xcrun stapler staple "$APP"
 spctl -a -vv "$APP"
 (cd "$DIST" && ditto -c -k --keepParent Passgate.app "$ZIP" && zip -j "$ZIP" pgate)
-shasum -a 256 "$ZIP"
+(cd "$DIST" && shasum -a 256 "$(basename "$ZIP")" | tee "$(basename "$ZIP").sha256")
 echo "Notarized: $ZIP"

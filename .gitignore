@@ -9,3 +9,4 @@ fuzz/artifacts/
 *.swp
 *.swo
 *~
+packaging/macos/config.local.env
