@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- LaunchAgent (ADR 0007): started at login, restarted if it exits. -->
+<plist version="1.0">
+<dict>
+    <key>Label</key><string>__BUNDLE_ID__</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/Applications/Passgate.app/Contents/MacOS/pgated</string>
+    </array>
+    <key>RunAtLoad</key><true/>
+    <key>KeepAlive</key><true/>
+    <key>ProcessType</key><string>Interactive</string>
+    <key>StandardErrorPath</key><string>/tmp/passgate-pgated.log</string>
+</dict>
+</plist>

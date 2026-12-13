@@ -1,0 +1,21 @@
+[package]
+name = "passgate-backend-linux"
+description = "Skeleton for a Linux backend (polkit + fprintd approval, SO_PEERCRED identification). Not implemented; see docs/BACKENDS.md."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[features]
+# Compiles the skeleton's (unimplemented) backend. Off by default so the
+# daemon never links it by accident.
+experimental = []
+
+[dependencies]
+passgate-domain.workspace = true
+passgate-backend-api.workspace = true
+
+[lints]
+workspace = true

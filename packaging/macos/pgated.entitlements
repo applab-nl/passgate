@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Hardened runtime defaults: no get-task-allow, no disable-library-validation,
+     no allow-dyld-environment-variables. Only the keychain access group that
+     binds the Secure Enclave key to this team (INV-3). -->
+<plist version="1.0">
+<dict>
+    <key>keychain-access-groups</key>
+    <array>
+        <string>__TEAM_ID__.__BUNDLE_ID__</string>
+    </array>
+    <key>com.apple.application-identifier</key>
+    <string>__TEAM_ID__.__BUNDLE_ID__</string>
+    <key>com.apple.developer.team-identifier</key>
+    <string>__TEAM_ID__</string>
+</dict>
+</plist>

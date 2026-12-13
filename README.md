@@ -1,1 +1,92 @@
-# passgate
+# Passgate
+
+**A Touch ID gated command-line client for Proton Pass. Unofficial, not affiliated with Proton AG.**
+
+Passgate (`pgate`) lets scripts, shells and AI coding agents use secrets from Proton Pass. **No local process can read, list or change anything without you confirming it with Touch ID.** Every confirmation shows exactly which process asks, for which items, and for what.
+
+It is an alternative to Proton's official `pass-cli`. `pass-cli` stores its session key in the login keychain, so any process running as you, AI agents included, can read all your secrets without asking.
+
+> Trust the Touch ID dialog, not the terminal. The dialog text is written by the signed daemon. Terminal output can be faked by anything running as you.
+
+## How it works
+
+```
+agents / scripts / shells ──> pgate (thin, untrusted) ──unix socket, verified──> pgated (signed, hardened)
+                                                                                    │  policy, grants, audit
+                                                                                    │  Touch ID + Secure Enclave
+                                                                                    └─ Proton API (end-to-end encrypted)
+```
+
+- `pgated` runs from a signed, notarized `Passgate.app`. It holds your Proton session encrypted under a key that only the **Secure Enclave** can unwrap, and only after **Touch ID** (`biometryCurrentSet`).
+- `pgate` stores nothing. Before sending a request it checks that the process behind the socket is the genuine, signed daemon.
+- Each request is approved separately. The prompt shows the operation, every item, the requesting process with its code signature, and its parent chain (for example `bash <- claude <- zsh <- Terminal`).
+- **Grants**: after you approve a read, *the same process* may repeat *the same read* without prompting for up to 60 s (configurable from 0 to 300 s). Writes, policy changes, login and logout always prompt.
+- A process that cancels 3 prompts within 60 s is auto-denied for 60 s, so an agent cannot spam you until you tap out of habit.
+- Every decision goes into a tamper-evident audit log (HMAC hash chain). Secret values are never logged.
+
+## Install
+
+Signed, notarized builds will be published in GitHub Releases and a Homebrew cask. Until then, build from source on Apple silicon with your own Developer ID (see `HUMAN_TODO.md`):
+
+```
+packaging/macos/build-app.sh && packaging/macos/sign.sh && packaging/macos/install-dev.sh
+```
+
+`pgate` is installed to `/usr/local/bin`, which a normal user cannot write to, so an agent cannot replace it.
+
+## Quick start
+
+```sh
+pgate login                                   # web login in your browser; enrols the Secure Enclave key
+pgate get pass://Work/GitHub/password         # Touch ID, then prints the value (no newline)
+pgate run --env-file .env -- npm run deploy   # one Touch ID for every pass:// value in .env and the environment
+pgate inject -i config.tpl -o config.yml      # fills {{ pass://... }} placeholders; output file is mode 0600
+pgate item list --vault Work                  # Touch ID
+pgate status                                  # no Touch ID; shows no item data
+```
+
+All commands: `login`, `logout`, `status`, `vault list`, `item list|view|create|edit|delete`, `get`, `run`, `inject`, `policy show|set`, `audit tail`. Add `--json` for machine-readable output. Secret values are never accepted as arguments: `item create --password-stdin` and `item edit --set password=-` read them from stdin.
+
+### Exit codes
+
+| Code | Meaning |
+|---|---|
+| 0 | success |
+| 1 | error |
+| 2 | usage error |
+| 3 | denied (not approved, cancelled, timed out, rate limited, disabled by policy) |
+| 4 | daemon not reachable |
+| 5 | daemon failed verification: refusing to talk to it |
+| 6 | vault, item or field not found |
+| 7 | not logged in |
+| 8 | invalid request |
+
+### Policy
+
+```
+pgate policy show
+pgate policy set grant-ttl 0        # every read prompts
+pgate policy set allow-run false    # disable run/inject
+pgate policy set allow-writes false
+```
+
+Changing the policy needs Touch ID. The policy file is authenticated: if it is edited or deleted, the daemon falls back to the strictest policy.
+
+## Security model in short
+
+Protected against: any process running as you, including AI coding agents with full shell access, malicious packages and compromised dev tools. Read `docs/THREAT_MODEL.md` for the details and the limits:
+
+- A secret handed to a process is in that process (and, with `run`, in the child's environment).
+- An approved grant can be used by the same process until it expires.
+- If you approve blindly, nothing protects you. Read the dialog.
+- Root, kernel compromise, physical attacks on an unlocked Mac and a compromised Proton are out of scope.
+- **The Proton Pass desktop app and browser extension are separate access paths. Passgate does not protect them.**
+- If you change your enrolled fingerprints, the key becomes invalid: run `pgate logout` and `pgate login`. Passcode fallback is deliberately disabled.
+
+## Status
+
+Work in progress. See `docs/PROGRESS.md`. macOS only. A Linux backend is possible: see `docs/BACKENDS.md`.
+
+## License
+
+GPL-3.0-or-later (required by Proton's `pass` library, which Passgate builds on). Proton and Proton Pass are trademarks of Proton AG. This project is not affiliated with or endorsed by Proton AG.
