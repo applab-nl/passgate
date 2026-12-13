@@ -41,3 +41,9 @@ The remote `origin` is set to `https://github.com/dviersel/passgate.git`. Nothin
 ## 5. Homebrew tap (release)
 
 Create `dviersel/homebrew-tap`, copy `packaging/homebrew/passgate.rb` to `Casks/passgate.rb`, and fill in the version and sha256 printed by `notarize.sh`.
+
+## 6. Upstream license clarification (blocks public binary releases)
+
+`cargo deny` found that `muon 7.1.0`, `muon-rest 0.1.0` and `proton-os-interface 0.4.3` (Proton's HTTP/API client on `rust-registry.proton.me`, pulled in by `pass`) have **no license field and no license file**. `pass`, `pass-db`, `pass-fs` and `proton-pass-*` are GPL-3.0 (repository LICENSE). `proton-crypto*`, `proton-srp`, `proton-rpgp` and `gopenpgp-sys` are MIT. Building from source is fine for personal use. Before distributing binaries, ask Proton under which license `muon` is distributed (for example in a GitHub issue on protonpass/pass-cli, or via Proton support), then update `deny.toml` (`[[licenses.clarify]]`) to match.
+
+Also accepted for now, all inside Proton's crypto stack (`deny.toml` lists them with reasons): RUSTSEC-2023-0071 (rsa Marvin), RUSTSEC-2025-0144, RUSTSEC-2026-0387 and RUSTSEC-2026-0620. Re-check on every upstream bump.

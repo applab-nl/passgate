@@ -5,10 +5,22 @@ all-features = false
 [advisories]
 version = 2
 yanked = "deny"
+# All four are in Proton's crypto stack (pgp/rsa via proton-crypto), pinned by
+# the upstream tag (ADR 0002). Not fixable here; revisit on every upstream bump.
+# RSA private-key operations (Marvin) only happen if the account uses RSA keys;
+# Proton accounts created since 2021 use Curve25519.
+ignore = [
+    { id = "RUSTSEC-2023-0071", reason = "rsa Marvin attack; transitive via proton-crypto/pgp, no fixed rsa release" },
+    { id = "RUSTSEC-2025-0144", reason = "ML-DSA timing in pgp; Passgate does not use ML-DSA signing" },
+    { id = "RUSTSEC-2026-0387", reason = "transitive via proton-crypto; pinned by upstream tag" },
+    { id = "RUSTSEC-2026-0620", reason = "transitive via proton-crypto; pinned by upstream tag" },
+]
 
 [licenses]
 version = 2
 confidence-threshold = 0.9
+# Our own crates are not published.
+private = { ignore = true }
 allow = [
     "Apache-2.0",
     "Apache-2.0 WITH LLVM-exception",
@@ -25,13 +37,70 @@ allow = [
     "MPL-2.0",
     "LGPL-3.0-or-later",
     "GPL-3.0-or-later",
-    "GPL-3.0",
+    "GPL-3.0-only",
     "OpenSSL",
     "BSL-1.0",
     "CDLA-Permissive-2.0",
+    "bzip2-1.0.6",
+    "blessing",
+    "WTFPL",
 ]
-# Our own crates are not published.
-private = { ignore = true }
+
+# The pass-cli and proton-pass-common repositories are GPL-3.0 (LICENSE file at
+# the repo root) but their crates declare no license field.
+[[licenses.clarify]]
+name = "pass"
+expression = "GPL-3.0-only"
+license-files = []
+[[licenses.clarify]]
+name = "pass-db"
+expression = "GPL-3.0-only"
+license-files = []
+[[licenses.clarify]]
+name = "pass-fs"
+expression = "GPL-3.0-only"
+license-files = []
+[[licenses.clarify]]
+name = "proton-pass-common"
+expression = "GPL-3.0-only"
+license-files = []
+[[licenses.clarify]]
+name = "proton-pass-derive"
+expression = "GPL-3.0-only"
+license-files = []
+[[licenses.clarify]]
+name = "proton-pass-totp"
+expression = "GPL-3.0-only"
+license-files = []
+[[licenses.clarify]]
+name = "proton-pass-types"
+expression = "GPL-3.0-only"
+license-files = []
+
+# muon, muon-rest and proton-os-interface (Proton's registry) ship with NO
+# license metadata or file. Tolerated for building; distribution is blocked
+# on clarification (HUMAN_TODO 6).
+[[licenses.exceptions]]
+crate = "muon"
+allow = ["LicenseRef-proton-unspecified"]
+[[licenses.exceptions]]
+crate = "muon-rest"
+allow = ["LicenseRef-proton-unspecified"]
+[[licenses.exceptions]]
+crate = "proton-os-interface"
+allow = ["LicenseRef-proton-unspecified"]
+[[licenses.clarify]]
+name = "muon"
+expression = "LicenseRef-proton-unspecified"
+license-files = []
+[[licenses.clarify]]
+name = "muon-rest"
+expression = "LicenseRef-proton-unspecified"
+license-files = []
+[[licenses.clarify]]
+name = "proton-os-interface"
+expression = "LicenseRef-proton-unspecified"
+license-files = []
 
 [bans]
 multiple-versions = "allow"
@@ -48,4 +117,6 @@ allow-registry = [
 allow-git = [
     "https://github.com/protonpass/pass-cli",
     "https://github.com/protonpass/proton-pass-common.git",
+    # Fork used by proton-pass-common for passkeys.
+    "https://github.com/cquintana92/passkey-rs.git",
 ]
