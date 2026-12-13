@@ -35,7 +35,10 @@ Status per slice (HANDOVER section 10). "Verified" means covered by automated te
 - `passgate-proton` covers login (web, relayed through IPC), logout, status, list vaults and items, read (with TOTP), create, edit and delete.
 - The session is stored encrypted with the local key. Upstream error text is never forwarded. The cache is cleared every operation and dropped on lock.
 - Tests: 30, including the `FakeVault`-equivalent contract test with a locked key cell, an upstream drift test (compile-time API check) and an opt-in E2E contract test.
-- Pending: E2E against a test account (HUMAN_TODO 2), then MANUAL_TESTS B on the signed build.
+- Verified on the owner's Mac with the signed build (2026-12-13):
+  - `pgate login` showed a Touch ID dialog with the daemon-built text (operation, requester `/bin/zsh` with its pid, Apple signature, parent chain), then completed the web login.
+  - `pgate get pass://…/password` returned the value after Touch ID.
+- Pending: the rest of MANUAL_TESTS A and B–E.
 
 ## Slice 4: Grants, policy and audit — done
 - Grant window, authenticated policy with strictest fallback, HMAC audit chain with an authenticated head, buffered audit while locked (drops are counted, Allowed and Tampered are never evicted), and prompt flood protection (one prompt, 4 queued, cancellation rate limit).
