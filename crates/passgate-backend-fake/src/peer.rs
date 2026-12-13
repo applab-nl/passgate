@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use passgate_backend_api::{DaemonVerifier, IdentifyError, PeerIdentifier, PeerInfo, VerifyError};
-use passgate_domain::identity::MAX_ANCESTORS;
+use passgate_domain::identity::{MAX_ANCESTOR_WALK, keep_chain_ends};
 use passgate_domain::{CodeSignature, ProcessIdentity, ProcessSummary};
 use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
 
@@ -54,7 +54,7 @@ impl PeerIdentifier for FakePeerIdentifier {
         let mut ancestors = Vec::new();
         let mut cur = parent.parent();
         while let Some(p) = cur {
-            if ancestors.len() >= MAX_ANCESTORS {
+            if ancestors.len() >= MAX_ANCESTOR_WALK {
                 break;
             }
             let Some(proc_) = sys.process(p) else { break };
@@ -66,7 +66,7 @@ impl PeerIdentifier for FakePeerIdentifier {
             pid_version: parent.start_time(),
             executable,
             code_signature: CodeSignature::Unsigned,
-            ancestors,
+            ancestors: keep_chain_ends(ancestors),
         })
     }
 }

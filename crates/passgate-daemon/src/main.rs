@@ -7,7 +7,9 @@ use std::sync::Arc;
 
 use anyhow::{Context, bail};
 use clap::Parser;
-use passgate_daemon::{Components, Daemon, clock::SystemClock, default_state_dir, store::ensure_private_dir};
+#[cfg(any(feature = "insecure-dev", all(feature = "production", target_os = "macos")))]
+use passgate_daemon::clock::SystemClock;
+use passgate_daemon::{Components, Daemon, default_state_dir, store::ensure_private_dir};
 use passgate_domain::naming;
 use tokio::net::{UnixListener, UnixStream};
 use tracing::{info, warn};
@@ -25,6 +27,45 @@ struct Args {
     #[cfg(feature = "insecure-dev")]
     #[arg(long)]
     fake_vault: bool,
+    /// Register the background agent with macOS (Login Items) and exit.
+    #[cfg(all(feature = "production", target_os = "macos"))]
+    #[arg(long, conflicts_with_all = ["unregister", "agent_status"])]
+    register: bool,
+    /// Unregister the background agent and exit.
+    #[cfg(all(feature = "production", target_os = "macos"))]
+    #[arg(long, conflicts_with = "agent_status")]
+    unregister: bool,
+    /// Print the background agent's registration status and exit.
+    #[cfg(all(feature = "production", target_os = "macos"))]
+    #[arg(long)]
+    agent_status: bool,
+}
+
+/// Handles `--register`/`--unregister`/`--agent-status`; `true` if one ran.
+#[cfg(all(feature = "production", target_os = "macos"))]
+fn agent_command(args: &Args) -> anyhow::Result<bool> {
+    use passgate_backend_macos::{AgentStatus, agent_status, register_agent, unregister_agent};
+    if args.register {
+        let status = register_agent().map_err(anyhow::Error::msg)?;
+        println!("background agent: {status}");
+        if status == AgentStatus::NotFound {
+            bail!("run this as /Applications/Passgate.app/Contents/MacOS/pgated");
+        }
+    } else if args.unregister {
+        unregister_agent().map_err(anyhow::Error::msg)?;
+        println!("background agent: unregistered");
+    } else if args.agent_status {
+        println!("background agent: {}", agent_status());
+    } else {
+        return Ok(false);
+    }
+    Ok(true)
+}
+
+#[cfg(not(all(feature = "production", target_os = "macos")))]
+#[allow(clippy::unnecessary_wraps)]
+fn agent_command(_args: &Args) -> anyhow::Result<bool> {
+    Ok(false)
 }
 
 #[cfg(feature = "insecure-dev")]
@@ -107,6 +148,9 @@ async fn main() -> anyhow::Result<()> {
         .with_env_filter(tracing_subscriber::EnvFilter::try_from_env("PASSGATE_LOG").unwrap_or_else(|_| "info".into()))
         .init();
     let args = Args::parse();
+    if agent_command(&args)? {
+        return Ok(());
+    }
     let state_dir = args.state_dir.clone().or_else(default_state_dir).context("cannot determine state directory")?;
     ensure_private_dir(&state_dir)?;
     let socket = args.socket.clone().unwrap_or_else(|| state_dir.join(naming::SOCKET_FILE_NAME));

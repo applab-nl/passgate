@@ -36,7 +36,7 @@ impl ApprovalBackend for MacBackend {
     /// until the user answers. Biometry only (no passcode fallback), no reuse
     /// of an earlier match: every call needs a fresh finger.
     fn confirm(&self, prompt: &ApprovalPrompt) -> Result<(), ApprovalError> {
-        let text = prompt.render();
+        let text = crate::dialog_text(prompt);
         let ctx = fresh_context(&text);
         let reason = NSString::from_str(&text);
         let (tx, rx) = mpsc::channel::<Result<(), (String, isize)>>();

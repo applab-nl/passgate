@@ -12,7 +12,8 @@ name: Release
 # Repository variable: APPLE_TEAM_ID (not secret).
 # Secrets (sign environment): DEVELOPER_ID_P12_BASE64, DEVELOPER_ID_P12_PASSWORD,
 #   PROVISIONING_PROFILE_BASE64, NOTARY_KEY_ID, NOTARY_ISSUER_ID, NOTARY_KEY_P8_BASE64
-# Blocked until HUMAN_TODO section 6 (upstream licenses) is resolved.
+# Skipped until APPLE_TEAM_ID is set: releases are currently made locally with
+# packaging/macos/release.sh (docs/RELEASING.md).
 
 on:
   push:
@@ -23,6 +24,7 @@ permissions:
 
 jobs:
   build:
+    if: ${{ vars.APPLE_TEAM_ID != '' }}
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4

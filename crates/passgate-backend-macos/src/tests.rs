@@ -33,7 +33,7 @@ fn me() -> (i32, u32) {
 /// tag, temporary state directory.
 fn test_backend(dir: &Path) -> MacBackend {
     let mut config = MacConfig::new("TESTTEAM00", dir);
-    config.key_tag = "nl.architectancy.passgate.test-key".into();
+    config.key_tag = "nl.applab.passgate.test-key".into();
     MacBackend::new(config)
 }
 
@@ -44,8 +44,8 @@ fn prompt() -> ApprovalPrompt {
 #[test]
 fn config_derives_names_from_bundle_id() {
     let c = MacConfig::new(TEAM, "/tmp/x");
-    assert_eq!(c.access_group, "ABCDE12345.nl.architectancy.passgate");
-    assert_eq!(c.key_tag, "nl.architectancy.passgate.se-key");
+    assert_eq!(c.access_group, "ABCDE12345.nl.applab.passgate");
+    assert_eq!(c.key_tag, "nl.applab.passgate.se-key");
     assert_eq!(c.team_id, TEAM);
     let b = MacBackend::new(c);
     assert_eq!(b.name(), "macos");
@@ -57,7 +57,7 @@ fn inv8_requirement_string() {
     assert_eq!(
         daemon_requirement(TEAM).unwrap(),
         "anchor apple generic and certificate leaf[subject.OU] = \"ABCDE12345\" and identifier \
-         \"nl.architectancy.passgate.daemon\""
+         \"nl.applab.passgate\""
     );
     assert_eq!(MacDaemonVerifier::new(TEAM).requirement(), daemon_requirement(TEAM).unwrap());
 }
@@ -87,8 +87,8 @@ fn d10_identifies_parent_of_peer_over_real_socket() {
     assert!(id.executable.is_absolute(), "{}", id.executable.display());
     assert!(id.ancestors.len() <= MAX_ANCESTORS);
     if let Some(last) = id.ancestors.last() {
-        // Either the chain reached launchd or it was cut at MAX_ANCESTORS.
-        assert!(last.pid == 1 || id.ancestors.len() == MAX_ANCESTORS, "{:?}", id.ancestors);
+        // The farthest end is kept, so the chain always ends at launchd.
+        assert_eq!(last.pid, 1, "{:?}", id.ancestors);
     }
     assert!(id.ancestors.iter().filter(|a| a.pid == 1).count() <= 1);
     // Stable across calls (same requester key, so grants match).
@@ -142,8 +142,7 @@ fn inv6_apple_platform_binary_is_signed_by_apple() {
     let _ = child.kill();
     let _ = child.wait();
     match sig {
-        Ok(CodeSignature::Signed { team_id, signing_id }) => {
-            assert_eq!(team_id, "");
+        Ok(CodeSignature::Apple { signing_id }) => {
             assert!(signing_id.starts_with("com.apple."), "{signing_id}");
         }
         other => panic!("unexpected signature {other:?}"),
@@ -273,7 +272,7 @@ fn manual_confirm_cancel_denies() {
 fn manual_enroll_unlock_cancel_destroy() {
     let dir = tempfile::tempdir().unwrap();
     let mut config = MacConfig::new(std::env::var("PASSGATE_TEAM_ID").expect("PASSGATE_TEAM_ID"), dir.path());
-    config.key_tag = "nl.architectancy.passgate.test-key".into();
+    config.key_tag = "nl.applab.passgate.test-key".into();
     let b = MacBackend::new(config);
     let k = b.enroll().expect("enroll");
     assert!(b.unlock(&prompt()).expect("approve (1)").ct_eq(&k));
@@ -281,4 +280,16 @@ fn manual_enroll_unlock_cancel_destroy() {
     assert_eq!(b.unlock(&prompt()).err(), Some(KeyError::Cancelled), "press Cancel");
     b.destroy().expect("destroy");
     assert_eq!(b.unlock(&prompt()).err(), Some(KeyError::NotEnrolled));
+}
+
+#[test]
+fn dialog_text_lowercases_only_an_ordinary_leading_word() {
+    use crate::lowercase_leading_word as f;
+    assert_eq!(f("Log in to Proton Pass\nRequested by: /bin/zsh"), "log in to Proton Pass\nRequested by: /bin/zsh");
+    assert_eq!(f("Read 2 items"), "read 2 items");
+    assert_eq!(f("AWS keys"), "AWS keys");
+    assert_eq!(f("already lower"), "already lower");
+    assert_eq!(f("X"), "X");
+    assert_eq!(f(""), "");
+    assert_eq!(f("Écrire"), "Écrire", "non-ASCII first letters are left alone");
 }

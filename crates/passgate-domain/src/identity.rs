@@ -14,9 +14,16 @@ use crate::sanitize::escape_for_display;
 /// Code-signing status of an executable.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum CodeSignature {
-    /// Validly signed. `team_id` is empty for Apple platform binaries.
+    /// An Apple platform binary. Only a platform backend may produce this,
+    /// after the code satisfied the `anchor apple` requirement.
+    Apple {
+        /// Code-signing identifier (for example `com.apple.zsh`).
+        signing_id: String,
+    },
+    /// Validly signed by a Developer ID team. A `Signed` value with an empty
+    /// `team_id` is malformed and is shown as unsigned.
     Signed {
-        /// Apple team identifier (empty for platform binaries).
+        /// Apple team identifier.
         team_id: String,
         /// Code-signing identifier.
         signing_id: String,
@@ -28,9 +35,8 @@ pub enum CodeSignature {
 impl fmt::Display for CodeSignature {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Signed { team_id, signing_id } if team_id.is_empty() => {
-                write!(f, "signed by Apple: {}", escape_for_display(signing_id))
-            }
+            Self::Apple { signing_id } => write!(f, "signed by Apple: {}", escape_for_display(signing_id)),
+            Self::Signed { team_id, .. } if team_id.is_empty() => f.write_str("unsigned (no team id)"),
             Self::Signed { team_id, signing_id } => {
                 write!(f, "signed {} ({})", escape_for_display(signing_id), escape_for_display(team_id))
             }
@@ -77,6 +83,30 @@ pub struct RequesterKey {
 
 /// Maximum number of ancestors kept for display.
 pub const MAX_ANCESTORS: usize = 8;
+/// Upper bound on how far a backend walks up the process tree (a guard
+/// against cycles; real chains are far shorter).
+pub const MAX_ANCESTOR_WALK: usize = 1024;
+/// Pid of the entry that stands in for ancestors left out of the middle of a
+/// long chain (see [`keep_chain_ends`]). No walked ancestor has pid 0.
+pub const ELIDED_PID: u32 = 0;
+
+/// Shortens a full ancestor chain (nearest first) to at most
+/// [`MAX_ANCESTORS`] entries. It keeps both ends: the nearest ancestors, and
+/// the farthest ones, which hold the real origin (such as `Terminal`). A
+/// requester cannot push its origin out of view by starting a few wrapper
+/// processes first. The left-out middle becomes one [`ELIDED_PID`] entry.
+pub fn keep_chain_ends(mut chain: Vec<ProcessSummary>) -> Vec<ProcessSummary> {
+    if chain.len() <= MAX_ANCESTORS {
+        return chain;
+    }
+    let near = (MAX_ANCESTORS - 1) / 2;
+    let far = MAX_ANCESTORS - 1 - near;
+    let tail = chain.split_off(chain.len() - far);
+    chain.truncate(near);
+    chain.push(ProcessSummary { pid: ELIDED_PID, name: "…".into() });
+    chain.extend(tail);
+    chain
+}
 
 impl ProcessIdentity {
     /// The key used to match grants: pid, pid version and executable.
@@ -95,8 +125,13 @@ impl ProcessIdentity {
     /// requester itself.
     pub fn chain(&self) -> String {
         std::iter::once(self.name())
-            .chain(self.ancestors.iter().take(MAX_ANCESTORS).map(|a| a.name.clone()))
             .map(|n| escape_for_display(&n))
+            .chain(
+                self.ancestors
+                    .iter()
+                    .take(MAX_ANCESTORS)
+                    .map(|a| if a.pid == ELIDED_PID { "…".to_owned() } else { escape_for_display(&a.name) }),
+            )
             .collect::<Vec<_>>()
             .join(" <- ")
     }
@@ -111,7 +146,7 @@ mod tests {
             pid: 10,
             pid_version: 3,
             executable: PathBuf::from("/bin/bash"),
-            code_signature: CodeSignature::Signed { team_id: String::new(), signing_id: "com.apple.bash".into() },
+            code_signature: CodeSignature::Apple { signing_id: "com.apple.bash".into() },
             ancestors: vec![
                 ProcessSummary { pid: 9, name: "claude".into() },
                 ProcessSummary { pid: 8, name: "zsh".into() },

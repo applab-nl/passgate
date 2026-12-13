@@ -11,7 +11,6 @@ members = [
     "crates/passgate-proton",
     "crates/passgate-backend-macos",
     "crates/passgate-backend-linux",
-    "spikes/upstream-spike",
 ]
 # The spike and the Proton adapter pull in the heavy upstream stack; keep the
 # default build fast.
@@ -31,7 +30,7 @@ version = "0.1.0"
 edition = "2024"
 rust-version = "1.98"
 license = "GPL-3.0-or-later"
-repository = "https://github.com/dviersel/passgate"
+repository = "https://github.com/applab-nl/passgate"
 publish = false
 
 [workspace.dependencies]
@@ -77,6 +76,7 @@ objc2-core-foundation = { version = "0.3", default-features = false }
 objc2-foundation = { version = "0.3", default-features = false }
 objc2-security = { version = "0.3", default-features = false }
 objc2-local-authentication = { version = "0.3", default-features = false }
+objc2-service-management = { version = "0.3", default-features = false }
 rustix = { version = "1", features = ["process"] }
 rpassword = "7"
 

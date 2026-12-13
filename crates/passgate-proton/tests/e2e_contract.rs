@@ -2,7 +2,8 @@
 //! Contract tests against the real Proton service (section 7.6).
 //!
 //! Skipped unless `PASSGATE_E2E=1`. Needs a prior manual login with a
-//! DEDICATED TEST ACCOUNT (never a real one), done with the spike tool:
+//! DEDICATED TEST ACCOUNT (never a real one), done with the spike tool
+//! `upstream-spike` (removed at v0.1.0; restore it from git history):
 //!
 //! ```text
 //! cargo run -p upstream-spike -- login --e2e-dir /tmp/passgate-e2e

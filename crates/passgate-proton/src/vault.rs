@@ -377,7 +377,7 @@ impl VaultPort for ProtonVault {
                     return Err(VaultError::Invalid(format!("cannot set field \"{}\"", c.field)));
                 }
             }
-            match h.client.update_item(&vault.share_id, &item.id, data).await {
+            match Box::pin(h.client.update_item(&vault.share_id, &item.id, data)).await {
                 Ok(()) => Ok(()),
                 Err(e) => Err(me.fail("updating the item", &e).await),
             }

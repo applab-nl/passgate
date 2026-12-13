@@ -19,20 +19,42 @@ agents / scripts / shells ──> pgate (thin, untrusted) ──unix socket, ver
 
 - `pgated` runs from a signed, notarized `Passgate.app`. It holds your Proton session encrypted under a key that only the **Secure Enclave** can unwrap, and only after **Touch ID** (`biometryCurrentSet`).
 - `pgate` stores nothing. Before sending a request it checks that the process behind the socket is the genuine, signed daemon.
-- Each request is approved separately. The prompt shows the operation, every item, the requesting process with its code signature, and its parent chain (for example `bash <- claude <- zsh <- Terminal`).
+- Each request is approved separately. The Touch ID dialog shows the operation, every item, the requesting process with its code signature and pid, and its parent chain:
+  ```
+  Passgate is trying to read password of "GitHub" (Work)
+  ⌨ zsh · Apple · com.apple.zsh · pid 49953
+  ↳ claude ← Terminal
+  ```
+  Signed requesters always show their verified signing identifier, so a renamed copy of a signed binary cannot pass for another program. Unsigned requesters are flagged with `⚠️ … · UNSIGNED`. A long parent chain keeps its nearest process and its origin (such as `Terminal`) and leaves out the middle, so wrapper processes cannot hide where a request came from. In vault, item and process names, these markers and any look-alike symbols (including emoji) are shown escaped as `\u{…}`, so a name cannot imitate them. Long names are shortened field by field, so the signer, `UNSIGNED`, pid and command are always visible; long paths and commands keep their start and end.
 - **Grants**: after you approve a read, *the same process* may repeat *the same read* without prompting for up to 60 s (configurable from 0 to 300 s). Writes, policy changes, login and logout always prompt.
 - A process that cancels 3 prompts within 60 s is auto-denied for 60 s, so an agent cannot spam you until you tap out of habit.
 - Every decision goes into a tamper-evident audit log (HMAC hash chain). Secret values are never logged.
 
 ## Install
 
-Signed, notarized builds will be published in GitHub Releases and a Homebrew cask. Until then, build from source on Apple silicon with your own Developer ID (see `HUMAN_TODO.md`):
+Requirements: macOS 13 (Ventura) or later on Apple silicon, Touch ID with at least one enrolled finger, and a Proton account with Proton Pass.
 
-```
+1. Download `Passgate-<version>.zip` from [GitHub Releases](https://github.com/applab-nl/passgate/releases) and check it against the `.sha256` file next to it.
+2. Unzip it and install both parts owned by root, so that a process running as you cannot replace them:
+   ```sh
+   sudo ditto Passgate.app /Applications/Passgate.app
+   sudo install -m 0755 -o root -g wheel pgate /usr/local/bin/pgate
+   /Applications/Passgate.app/Contents/MacOS/pgated --register   # starts the background daemon
+   pgate status                                                  # should report the daemon as verified
+   ```
+   macOS then lists Passgate under System Settings → General → Login Items & Extensions.
+
+Both binaries are signed with a Developer ID and notarized by Apple.
+
+### Build from source
+
+Passgate only works when it is signed, because the CLI and the daemon check each other's code signature. To build it yourself you need your own Apple Developer ID. See [docs/RELEASING.md](docs/RELEASING.md), then:
+
+```sh
 packaging/macos/build-app.sh && packaging/macos/sign.sh && packaging/macos/install-dev.sh
 ```
 
-`pgate` is installed to `/usr/local/bin`, which a normal user cannot write to, so an agent cannot replace it.
+For development without signing, `cargo nextest run --workspace --features passgate-daemon/insecure-dev,passgate-cli/insecure-dev` runs the test suite against a fake backend.
 
 ## Quick start
 
@@ -85,8 +107,17 @@ Protected against: any process running as you, including AI coding agents with f
 
 ## Status
 
-Work in progress. See `docs/PROGRESS.md`. macOS only. A Linux backend is possible: see `docs/BACKENDS.md`.
+Early release (0.1). macOS on Apple silicon only. A Linux backend is possible: see `docs/BACKENDS.md`. The manual hardware tests that are still open are listed in `docs/MANUAL_TESTS.md`.
+
+## Documentation
+
+- [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md): what Passgate protects against, and what it doesn't
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): the crates, the daemon and the trust boundaries
+- [docs/decisions/](docs/decisions/): architecture decision records
+- [docs/MIGRATION_FROM_PASS_CLI.md](docs/MIGRATION_FROM_PASS_CLI.md): moving from Proton's `pass-cli`
+- [docs/RELEASING.md](docs/RELEASING.md): signing, notarizing and releasing, and the known licence risk
+- [docs/MANUAL_TESTS.md](docs/MANUAL_TESTS.md): the hardware checks that CI cannot run
 
 ## License
 
-GPL-3.0-or-later (required by Proton's `pass` library, which Passgate builds on). Proton and Proton Pass are trademarks of Proton AG. This project is not affiliated with or endorsed by Proton AG.
+GPL-3.0-or-later (required by Proton's `pass` library, which Passgate builds on). Some of Proton's upstream crates declare no licence; see [docs/RELEASING.md](docs/RELEASING.md#known-release-risks). Proton and Proton Pass are trademarks of Proton AG. This project is not affiliated with or endorsed by Proton AG.

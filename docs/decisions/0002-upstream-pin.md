@@ -14,4 +14,4 @@ Passgate depends on Proton's `pass` and `pass-db` library crates (D1). Proton pu
 ## Consequences
 - The upstream stack (SQLCipher, OpenSSL vendored, PGP) is heavy. It is kept out of the workspace `default-members` so the domain, daemon and CLI build fast on fakes.
 - Reproducibility depends on Proton keeping the tag and the registry available. `Cargo.lock` pins exact versions and checksums.
-- `cargo deny` (2026-12-13): the GPL and MIT upstream crates are compatible. `muon`, `muon-rest` and `proton-os-interface` declare no license, so binary distribution is blocked until Proton clarifies (HUMAN_TODO 6). Four RustSec advisories in Proton's crypto stack are accepted with reasons in `deny.toml`.
+- `cargo deny` (2026-12-13): the GPL and MIT upstream crates are compatible. `muon`, `muon-rest` and `proton-os-interface` declare no license, binary releases ship with this as an accepted risk until Proton clarifies (see `docs/RELEASING.md`). Four RustSec advisories in Proton's crypto stack are accepted with reasons in `deny.toml`.

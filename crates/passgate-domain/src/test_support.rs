@@ -20,7 +20,7 @@ pub fn identity(pid: u32) -> ProcessIdentity {
         pid,
         pid_version: 7,
         executable: PathBuf::from("/bin/bash"),
-        code_signature: CodeSignature::Signed { team_id: String::new(), signing_id: "com.apple.bash".into() },
+        code_signature: CodeSignature::Apple { signing_id: "com.apple.bash".into() },
         ancestors: vec![
             ProcessSummary { pid: 900, name: "claude".into() },
             ProcessSummary { pid: 800, name: "zsh".into() },
@@ -66,10 +66,14 @@ pub fn arb_operation() -> impl Strategy<Value = Operation> {
 }
 
 pub fn arb_identity() -> impl Strategy<Value = ProcessIdentity> {
-    (1u32..4, 1u64..3, prop_oneof![Just("/bin/bash"), Just("/bin/zsh")]).prop_map(|(pid, v, exe)| ProcessIdentity {
-        pid,
-        pid_version: v,
-        executable: PathBuf::from(exe),
-        ..identity(pid)
+    let signature = prop_oneof![
+        Just(CodeSignature::Apple { signing_id: "com.apple.bash".into() }),
+        Just(CodeSignature::Signed { team_id: "ABCDE12345".into(), signing_id: "com.example.tool".into() }),
+        // Malformed: must never be shown as Apple.
+        Just(CodeSignature::Signed { team_id: String::new(), signing_id: "com.apple.fake".into() }),
+        Just(CodeSignature::Unsigned),
+    ];
+    (1u32..4, 1u64..3, prop_oneof![Just("/bin/bash"), Just("/bin/zsh")], signature).prop_map(|(pid, v, exe, sig)| {
+        ProcessIdentity { pid, pid_version: v, executable: PathBuf::from(exe), code_signature: sig, ..identity(pid) }
     })
 }

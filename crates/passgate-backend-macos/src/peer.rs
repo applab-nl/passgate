@@ -5,7 +5,7 @@ use std::io;
 use std::path::PathBuf;
 
 use passgate_backend_api::{IdentifyError, PeerIdentifier, PeerInfo};
-use passgate_domain::identity::MAX_ANCESTORS;
+use passgate_domain::identity::{MAX_ANCESTOR_WALK, keep_chain_ends};
 use passgate_domain::{ProcessIdentity, ProcessSummary};
 
 use crate::codesign::code_signature_for_pid;
@@ -43,13 +43,13 @@ fn display_name(pid: i32, comm: String) -> String {
         .unwrap_or(comm)
 }
 
-/// Ancestors of `requester`, nearest first, up to [`MAX_ANCESTORS`] or
-/// launchd (pid 1, included). For display only (INV-6), but still fails
-/// closed if the chain cannot be read.
+/// Ancestors of `requester`, nearest first, up to launchd (pid 1, included),
+/// shortened by [`keep_chain_ends`] so the origin stays visible. For display
+/// only (INV-6), but still fails closed if the chain cannot be read.
 fn ancestors_of(requester: i32) -> Result<Vec<ProcessSummary>, IdentifyError> {
     let (mut pid, _) = ffi::short_info(requester).map_err(gone)?;
     let mut out = Vec::new();
-    while out.len() < MAX_ANCESTORS && pid > 0 {
+    while out.len() < MAX_ANCESTOR_WALK && pid > 0 {
         let (parent, comm) = ffi::short_info(pid).map_err(gone)?;
         out.push(ProcessSummary { pid: pid_u32(pid)?, name: display_name(pid, comm) });
         if pid == 1 {
@@ -57,7 +57,7 @@ fn ancestors_of(requester: i32) -> Result<Vec<ProcessSummary>, IdentifyError> {
         }
         pid = parent;
     }
-    Ok(out)
+    Ok(keep_chain_ends(out))
 }
 
 /// The client's parent, proven to be the process that created the client:
