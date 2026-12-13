@@ -68,6 +68,15 @@ printf 'set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "%s" "%s"\n
 unset PW
 security lock-keychain "$KC"
 
+echo "Checking: unlocking with a fresh copy of the password from Proton Pass. Approve with Touch ID."
+CHECK="$(pgate get "$REF")"
+if ! printf 'unlock-keychain -p "%s" "%s"\n' "$CHECK" "$KC" | security -i; then
+  echo "ERROR: the password in $REF does not unlock $KC. Run: security delete-keychain \"$KC\" and start again." >&2
+  exit 1
+fi
+unset CHECK
+security lock-keychain "$KC"
+
 cat >> "$LOCAL" <<CONF
 SIGNING_KEYCHAIN="$KC"
 SIGNING_KEYCHAIN_PASSWORD_REF="pass://$VAULT/$KC_ITEM/password"
