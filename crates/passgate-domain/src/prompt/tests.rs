@@ -52,8 +52,44 @@ fn hostile_executable_path_is_escaped() {
     let p = prompt_for(&request(1, who, Operation::ListVaults)).render();
     assert!(!p.contains('\u{202E}'));
     assert!(p.contains("\\u{202E}"));
-    assert_eq!(p.lines().count(), 4, "newline in path must not add a line: {p}");
-    assert!(p.contains("Signature: unsigned"));
+    assert_eq!(p.lines().count(), 3, "newline in path must not add a line: {p}");
+    assert!(p.lines().nth(1).unwrap().starts_with(UNSIGNED_MARK), "{p}");
+    assert!(p.contains(" · UNSIGNED · pid 5"));
+}
+
+#[test]
+fn names_cannot_imitate_markers_or_trust() {
+    let mut who = identity(5);
+    who.executable = PathBuf::from("/tmp/zsh · Apple · pid 1\u{26A0}\u{FE0F}");
+    who.code_signature = CodeSignature::Unsigned;
+    let op = read(&["pass://V/\u{2328} x · Apple/password"]);
+    let p = prompt_for(&request(1, who, op)).render();
+    // Only daemon-written markers remain: one warning, no requester marker.
+    assert_eq!(p.matches('\u{26A0}').count(), 1, "{p}");
+    assert_eq!(p.matches('\u{2328}').count(), 0, "{p}");
+    assert_eq!(p.matches('\u{00B7}').count(), 2, "only the two separators: {p}");
+}
+
+#[test]
+fn single_item_is_named_in_the_title() {
+    let p = prompt_for(&request(1, identity(42), read(&["pass://PassGate Test/Sample Login/password"])));
+    assert_eq!(p.title, "Read password of \"Sample Login\" (PassGate Test)");
+    assert_eq!(p.body_lines.len(), 2, "requester and chain only: {:?}", p.body_lines);
+}
+
+#[test]
+fn chain_drops_launchd_collapses_repeats_and_is_capped() {
+    use crate::identity::ProcessSummary;
+    let mut who = identity(1);
+    let a = |pid, name: &str| ProcessSummary { pid, name: name.into() };
+    who.ancestors = vec![a(10, "herdr-core"), a(9, "herdr-core"), a(1, "launchd")];
+    let p = prompt_for(&request(1, who.clone(), Operation::ListVaults)).render();
+    assert!(p.ends_with("\u{21B3} herdr-core"), "{p}");
+    who.ancestors = vec![a(10, "a"), a(9, "b"), a(8, "c"), a(7, "d"), a(1, "launchd")];
+    let p = prompt_for(&request(1, who.clone(), Operation::ListVaults)).render();
+    assert!(p.ends_with("\u{21B3} a \u{2190} b \u{2190} c \u{2190} …"), "{p}");
+    who.ancestors = vec![a(1, "launchd")];
+    assert_eq!(prompt_for(&request(1, who, Operation::ListVaults)).body_lines.len(), 1, "no chain line");
 }
 
 #[test]
@@ -70,7 +106,7 @@ fn vault_and_title_are_escaped() {
     let op = Operation::Create { vault: "W\u{202E}x".into(), kind: ItemKind::Login, title: "a\nb".into() };
     let p = prompt_for(&request(1, identity(1), op)).render();
     assert!(!p.contains('\u{202E}'));
-    assert_eq!(p.lines().count(), 4);
+    assert_eq!(p.lines().count(), 3);
     let p = prompt_for(&request(1, identity(1), Operation::ListItems { vault: Some("v\u{2028}".into()) })).render();
     assert!(p.contains("\\u{2028}"));
 }
@@ -82,7 +118,8 @@ proptest! {
         let refs: Vec<String> = (0..n).map(|i| format!("pass://V/{item}{i}/f")).collect();
         let refs: Vec<&str> = refs.iter().map(String::as_str).collect();
         let p = prompt_for(&request(1, identity(3), read(&refs)));
-        let shown = p.body_lines.iter().filter(|l| l.starts_with('•')).count();
+        let in_title = usize::from(n == 1 && p.title.contains(" of \""));
+        let shown = p.body_lines.iter().filter(|l| l.starts_with('•')).count() + in_title;
         let hidden = p.body_lines.iter().find_map(|l| l.strip_prefix("… and ").and_then(|r| r.strip_suffix(" more")).map(|x| x.parse::<usize>().unwrap())).unwrap_or(0);
         prop_assert_eq!(shown + hidden, n);
         prop_assert!(p.render().chars().count() <= MAX_PROMPT_CHARS);
@@ -96,14 +133,29 @@ proptest! {
         let text = a.render();
         prop_assert!(text.chars().count() <= MAX_PROMPT_CHARS);
         prop_assert!(a.body_lines.iter().all(|l| l.chars().count() <= MAX_LINE_CHARS));
-        prop_assert!(text.contains(&who.executable.display().to_string()));
-        prop_assert!(text.contains("Signature: "));
+        match &who.code_signature {
+            CodeSignature::Unsigned => {
+                prop_assert!(text.contains(&crate::sanitize::escape_name(&who.executable.display().to_string())));
+                prop_assert!(text.contains(" · UNSIGNED · "));
+                prop_assert!(text.contains(UNSIGNED_MARK));
+            }
+            CodeSignature::Signed { team_id, .. } => {
+                prop_assert!(text.contains(REQUESTER_MARK));
+                prop_assert!(!text.contains(UNSIGNED_MARK));
+                if team_id.is_empty() { prop_assert!(text.contains(" · Apple · ")); }
+                else { prop_assert!(text.contains(&crate::sanitize::escape_name(team_id))); }
+            }
+        }
         let pid_text = format!("pid {}", who.pid);
         prop_assert!(text.contains(&pid_text));
         prop_assert!(!a.title.is_empty());
         if let Operation::Read { targets } = &op {
             for t in targets.iter().take(MAX_ITEM_LINES) {
-                let needle = format!("\"{}\" in vault \"{}\"", t.item(), t.vault());
+                let needle = format!(
+                    "\"{}\" ({})",
+                    crate::sanitize::escape_name(t.item()),
+                    crate::sanitize::escape_name(t.vault())
+                );
                 prop_assert!(text.contains(&needle));
             }
         }
@@ -118,7 +170,9 @@ proptest! {
         let p = prompt_for(&req);
         prop_assert!(p.title.starts_with("Read "));
         let n_lines = p.body_lines.len();
-        prop_assert!(p.body_lines[n_lines - 3].starts_with("Requested by: /bin/bash"));
-        prop_assert!(p.body_lines[n_lines - 1].starts_with("Chain: bash <- claude"));
+        let requester_ok = p.body_lines[n_lines - 2].starts_with("\u{2328} bash · ");
+        let chain_ok = p.body_lines[n_lines - 1].starts_with("\u{21B3} claude");
+        prop_assert!(requester_ok);
+        prop_assert!(chain_ok);
     }
 }

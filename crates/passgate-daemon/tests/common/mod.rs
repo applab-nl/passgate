@@ -24,7 +24,8 @@ pub fn identity(pid: u32) -> ProcessIdentity {
         code_signature: CodeSignature::Unsigned,
         ancestors: vec![
             ProcessSummary { pid: 2, name: "claude".into() },
-            ProcessSummary { pid: 1, name: "zsh".into() },
+            ProcessSummary { pid: 3, name: "zsh".into() },
+            ProcessSummary { pid: 1, name: "launchd".into() },
         ],
     }
 }

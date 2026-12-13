@@ -46,6 +46,25 @@ pub fn escape_for_display(s: &str) -> String {
     out
 }
 
+/// Characters the daemon uses as markers in approval prompts. They are
+/// escaped in every untrusted name (vaults, items, fields, executables) so a
+/// name can never imitate a marker such as the unsigned warning.
+pub const PROMPT_MARKERS: &[char] = &['⌨', '↳', '⚠', '·', '•', '←', '"'];
+
+/// Escapes deceptive characters and prompt markers as `\u{XXXX}`, for
+/// untrusted names shown in an approval prompt.
+pub fn escape_name(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for c in s.chars() {
+        if is_deceptive(c) || PROMPT_MARKERS.contains(&c) {
+            let _ = write!(out, "\\u{{{:04X}}}", u32::from(c));
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
 /// Truncates to at most `max` characters, appending `…` when shortened.
 pub fn truncate_chars(s: &str, max: usize) -> String {
     if s.chars().count() <= max {
@@ -73,6 +92,14 @@ mod tests {
     fn escapes_bidi_and_controls() {
         assert_eq!(escape_for_display("a\u{202E}b\nc"), "a\\u{202E}b\\u{000A}c");
         assert_eq!(escape_for_display("plain/path"), "plain/path");
+    }
+
+    #[test]
+    fn names_cannot_contain_prompt_markers() {
+        // U+FE0F (emoji presentation) after the escaped sign is harmless.
+        assert_eq!(escape_name("tool \u{26A0}\u{FE0F} · Apple"), "tool \\u{26A0}\u{FE0F} \\u{00B7} Apple");
+        assert_eq!(escape_name("x\" (Other)"), "x\\u{0022} (Other)");
+        assert_eq!(escape_name("plain"), "plain");
     }
 
     #[test]

@@ -1,9 +1,9 @@
 ---
 source: crates/passgate-domain/src/prompt/tests.rs
+assertion_line: 22
 expression: prompt_for(&req).render()
 ---
-Edit "Github" in vault "Test"
+Edit "Github" (Test)
 Fields changed (values hidden): password, url
-Requested by: /bin/bash (pid 42)
-Signature: signed by Apple: com.apple.bash
-Chain: bash <- claude <- zsh <- Terminal
+⌨ bash · Apple · pid 42
+↳ claude ← zsh ← Terminal

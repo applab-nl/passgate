@@ -19,7 +19,13 @@ agents / scripts / shells ──> pgate (thin, untrusted) ──unix socket, ver
 
 - `pgated` runs from a signed, notarized `Passgate.app`. It holds your Proton session encrypted under a key that only the **Secure Enclave** can unwrap, and only after **Touch ID** (`biometryCurrentSet`).
 - `pgate` stores nothing. Before sending a request it checks that the process behind the socket is the genuine, signed daemon.
-- Each request is approved separately. The prompt shows the operation, every item, the requesting process with its code signature, and its parent chain (for example `bash <- claude <- zsh <- Terminal`).
+- Each request is approved separately. The Touch ID dialog shows the operation, every item, the requesting process with its code signature and pid, and its parent chain:
+  ```
+  Passgate is trying to read password of "GitHub" (Work)
+  ⌨ zsh · Apple · pid 49953
+  ↳ claude ← Terminal
+  ```
+  Unsigned requesters are flagged with `⚠️ … · UNSIGNED`. These markers can never appear inside vault, item or process names; there they are shown escaped.
 - **Grants**: after you approve a read, *the same process* may repeat *the same read* without prompting for up to 60 s (configurable from 0 to 300 s). Writes, policy changes, login and logout always prompt.
 - A process that cancels 3 prompts within 60 s is auto-denied for 60 s, so an agent cannot spam you until you tap out of habit.
 - Every decision goes into a tamper-evident audit log (HMAC hash chain). Secret values are never logged.
