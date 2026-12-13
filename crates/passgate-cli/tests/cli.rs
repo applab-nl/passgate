@@ -252,3 +252,25 @@ fn policy_and_audit() {
 
 #[allow(dead_code)]
 fn unused(_: &Path) {}
+
+/// Slice 4 acceptance: a loop script needs one Touch ID per item.
+#[test]
+fn loop_script_needs_one_approval_per_item() {
+    let e = Env::start();
+    e.user("approve");
+    let bin = assert_cmd::cargo::cargo_bin("pgate");
+    let b = bin.display();
+    let script = format!(
+        "for i in 1 2 3 4 5; do {b} get pass://Test/Github/password >/dev/null || exit 9; \
+         {b} get pass://Work/AWS/password >/dev/null || exit 9; done"
+    );
+    let out = std::process::Command::new("/bin/sh")
+        .arg("-c")
+        .arg(script)
+        .env("PASSGATE_SOCKET", &e.socket)
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let log = std::fs::read_to_string(e.path("fake/fake-prompts.log")).unwrap_or_default();
+    assert_eq!(log.matches("Requested by:").count(), 2, "one prompt per item for 10 reads:\n{log}");
+}
