@@ -2,7 +2,7 @@
 # Fill in version and sha256 from notarize.sh output.
 cask "passgate" do
   version "0.1.0"
-  sha256 :no_check # replace with the release zip's sha256
+  sha256 "a4dcbb91864e150160d94b26e1aec314fe43194ef5d39464725bf94a422508f1"
 
   url "https://github.com/applab-nl/passgate/releases/download/v#{version}/Passgate-#{version}.zip"
   name "Passgate"
