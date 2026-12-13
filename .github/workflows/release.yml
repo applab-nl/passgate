@@ -1,0 +1,62 @@
+name: Release
+
+# Builds, signs, notarizes and publishes Passgate on a version tag.
+# Required repository secrets (see HUMAN_TODO.md section 1):
+#   APPLE_TEAM_ID, DEVELOPER_ID_P12_BASE64, DEVELOPER_ID_P12_PASSWORD,
+#   PROVISIONING_PROFILE_BASE64, NOTARY_KEY_ID, NOTARY_ISSUER_ID, NOTARY_KEY_P8_BASE64
+# Releases are blocked until HUMAN_TODO section 6 (upstream licenses) is resolved.
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.98.1"
+      - name: Import signing material
+        env:
+          P12: ${{ secrets.DEVELOPER_ID_P12_BASE64 }}
+          P12_PASSWORD: ${{ secrets.DEVELOPER_ID_P12_PASSWORD }}
+          PROFILE: ${{ secrets.PROVISIONING_PROFILE_BASE64 }}
+          KEY_P8: ${{ secrets.NOTARY_KEY_P8_BASE64 }}
+          KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          ISSUER: ${{ secrets.NOTARY_ISSUER_ID }}
+        run: |
+          KC="$RUNNER_TEMP/build.keychain-db"; KCPW="$(uuidgen)"
+          security create-keychain -p "$KCPW" "$KC"
+          security set-keychain-settings -lut 3600 "$KC"
+          security unlock-keychain -p "$KCPW" "$KC"
+          echo "$P12" | base64 --decode > "$RUNNER_TEMP/id.p12"
+          security import "$RUNNER_TEMP/id.p12" -k "$KC" -P "$P12_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$KCPW" "$KC"
+          security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
+          echo "$PROFILE" | base64 --decode > packaging/macos/embedded.provisionprofile
+          echo "$KEY_P8" | base64 --decode > "$RUNNER_TEMP/notary.p8"
+          xcrun notarytool store-credentials passgate-notary --key "$RUNNER_TEMP/notary.p8" --key-id "$KEY_ID" --issuer "$ISSUER"
+          rm -f "$RUNNER_TEMP/id.p12" "$RUNNER_TEMP/notary.p8"
+      - name: Configure
+        env:
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          IDENTITY=$(security find-identity -v -p codesigning | sed -n 's/.*"\(Developer ID Application:.*\)"/\1/p' | head -1)
+          sed -i '' "s/^TEAM_ID=.*/TEAM_ID=$TEAM_ID/" packaging/macos/config.env
+          sed -i '' "s/^SIGNING_IDENTITY=.*/SIGNING_IDENTITY=\"$IDENTITY\"/" packaging/macos/config.env
+      - name: Build, sign, notarize
+        run: |
+          packaging/macos/build-app.sh
+          packaging/macos/sign.sh
+          packaging/macos/notarize.sh
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" target/dist/Passgate-*.zip --draft --generate-notes \
+            --title "Passgate $GITHUB_REF_NAME"
