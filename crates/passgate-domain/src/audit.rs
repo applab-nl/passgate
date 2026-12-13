@@ -27,6 +27,11 @@ pub enum AuditOutcome {
         /// What was tampered with.
         what: String,
     },
+    /// Events were dropped because the locked-state buffer was full.
+    EventsDropped {
+        /// How many.
+        count: u64,
+    },
     /// Grants expired and the key was dropped.
     GrantsExpired {
         /// Number of grants that expired.
@@ -58,10 +63,15 @@ pub fn describe_operation(op: &Operation) -> String {
         }
         Operation::Edit { target, diff } => vec![
             target.to_string(),
-            format!("fields: {}", diff.changed_fields.iter().map(|f| escape_for_display(f)).collect::<Vec<_>>().join(",")),
+            format!(
+                "fields: {}",
+                diff.changed_fields.iter().map(|f| escape_for_display(f)).collect::<Vec<_>>().join(",")
+            ),
         ],
         Operation::Delete { target } => vec![target.to_string()],
-        Operation::Create { vault, kind, title } => vec![format!("{} \"{}\" in \"{}\"", kind.as_str(), escape_for_display(title), escape_for_display(vault))],
+        Operation::Create { vault, kind, title } => {
+            vec![format!("{} \"{}\" in \"{}\"", kind.as_str(), escape_for_display(title), escape_for_display(vault))]
+        }
         Operation::ListItems { vault: Some(v) } => vec![format!("vault \"{}\"", escape_for_display(v))],
         Operation::ChangePolicy { change } => vec![format!("{change:?}")],
         _ => Vec::new(),

@@ -113,7 +113,12 @@ impl ApprovalTicket {
 /// INV-5), for writes and admin operations (INV-4), and when the policy
 /// lifetime is zero.
 #[allow(clippy::needless_pass_by_value)] // taking the ticket by value is the point: it is used up
-pub fn grant_after_approval(req: &AccessRequest, ticket: ApprovalTicket, policy: &Policy, now: Timestamp) -> Option<Grant> {
+pub fn grant_after_approval(
+    req: &AccessRequest,
+    ticket: ApprovalTicket,
+    policy: &Policy,
+    now: Timestamp,
+) -> Option<Grant> {
     if ticket.request != req.id {
         return None;
     }

@@ -64,6 +64,8 @@ pub(crate) struct State {
     pub policy: Option<Policy>,
     /// Audit events waiting for the key.
     pub pending_audit: Vec<passgate_domain::AuditEvent>,
+    /// Buffered events dropped because the buffer was full.
+    pub audit_dropped: u64,
 }
 
 /// The daemon.
@@ -96,6 +98,7 @@ impl Daemon {
                 limiter: CancellationLimiter::default(),
                 policy: None,
                 pending_audit: Vec::new(),
+                audit_dropped: 0,
             }),
             policy_store: PolicyStore::new(state_dir),
             audit: AuditLog::new(state_dir),
@@ -134,7 +137,8 @@ impl Daemon {
         }
         let identity = {
             let Ok(cred) = conn.stream().peer_cred() else {
-                conn.respond(Response::Error { code: ErrorCode::Denied, message: "cannot identify requester".into() }).await;
+                conn.respond(Response::Error { code: ErrorCode::Denied, message: "cannot identify requester".into() })
+                    .await;
                 return;
             };
             let peer = PeerInfo { fd: conn.stream().as_fd(), pid: cred.pid(), uid: cred.uid() };
@@ -155,10 +159,9 @@ impl Daemon {
         let budget = if matches!(request, passgate_proto::Request::Login) { LOGIN_TIMEOUT } else { CONNECTION_TIMEOUT };
         self.active.fetch_add(1, Ordering::SeqCst);
         let work = self.dispatch(request, identity, &mut conn);
-        let response = tokio::time::timeout(budget, work).await.unwrap_or_else(|_| Response::Error {
-            code: ErrorCode::Denied,
-            message: "request timed out".into(),
-        });
+        let response = tokio::time::timeout(budget, work)
+            .await
+            .unwrap_or_else(|_| Response::Error { code: ErrorCode::Denied, message: "request timed out".into() });
         self.active.fetch_sub(1, Ordering::SeqCst);
         // Drop the key (if no grant is alive) before the secret leaves.
         self.after_request().await;

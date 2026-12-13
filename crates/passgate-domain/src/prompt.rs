@@ -90,7 +90,12 @@ fn title_for(op: &Operation) -> String {
             format!("Write {} secret(s) into file \"{}\"", targets.len(), escape_for_display(output))
         }
         Operation::Create { vault, kind, title } => {
-            format!("Create {} item \"{}\" in vault \"{}\"", kind.as_str(), escape_for_display(title), escape_for_display(vault))
+            format!(
+                "Create {} item \"{}\" in vault \"{}\"",
+                kind.as_str(),
+                escape_for_display(title),
+                escape_for_display(vault)
+            )
         }
         Operation::Edit { target, .. } => format!("Edit \"{}\" in vault \"{}\"", target.item(), target.vault()),
         Operation::Delete { target } => format!("Delete \"{}\" in vault \"{}\"", target.item(), target.vault()),

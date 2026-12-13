@@ -100,7 +100,9 @@ mod tests {
         assert_eq!(s.load(&k), Loaded::Valid(p.clone()));
         assert_eq!(s.peek_unverified(), Some(p));
         // Attacker edits the file to weaken the policy.
-        let text = std::fs::read_to_string(d.path().join(POLICY_FILE)).unwrap().replace("\"grant_ttl_secs\": 30", "\"grant_ttl_secs\": 300");
+        let text = std::fs::read_to_string(d.path().join(POLICY_FILE))
+            .unwrap()
+            .replace("\"grant_ttl_secs\": 30", "\"grant_ttl_secs\": 300");
         std::fs::write(d.path().join(POLICY_FILE), text).unwrap();
         assert_eq!(s.load(&k), Loaded::Tampered);
         // Another key cannot verify either.

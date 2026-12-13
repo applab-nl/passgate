@@ -10,8 +10,8 @@ use std::sync::atomic::Ordering;
 
 use passgate_backend_api::{ApprovalError, KeyError, LocalKey};
 use passgate_domain::{
-    AccessRequest, AllowVia, ApprovalPrompt, ApprovalTicket, AuditEvent, AuditOutcome, Decision, DenyReason,
-    Policy, evaluate, grant_after_approval,
+    AccessRequest, AllowVia, ApprovalPrompt, ApprovalTicket, AuditEvent, AuditOutcome, Decision, DenyReason, Policy,
+    evaluate, grant_after_approval,
 };
 use tracing::{info, warn};
 
@@ -34,9 +34,12 @@ impl Daemon {
     /// Records an audit event (written now if unlocked, else buffered).
     pub(crate) async fn audit_event(&self, event: AuditEvent) {
         let mut st = self.state.lock().await;
-        if st.pending_audit.len() < MAX_PENDING_AUDIT {
-            st.pending_audit.push(event);
+        if st.pending_audit.len() >= MAX_PENDING_AUDIT {
+            // Keep the newest events; count what is dropped and record it.
+            st.pending_audit.remove(0);
+            st.audit_dropped += 1;
         }
+        st.pending_audit.push(event);
         drop(st);
         self.flush_audit().await;
     }
@@ -46,12 +49,29 @@ impl Daemon {
         if st.pending_audit.is_empty() {
             return;
         }
-        let events = std::mem::take(&mut st.pending_audit);
+        let mut events = std::mem::take(&mut st.pending_audit);
+        let dropped = std::mem::take(&mut st.audit_dropped);
+        if dropped > 0 {
+            let at = events.first().map_or(self.c.clock.wall(), |e| e.at);
+            events.insert(0, AuditEvent {
+                at,
+                request_id: None,
+                requester: None,
+                operation: None,
+                outcome: AuditOutcome::EventsDropped { count: dropped },
+            });
+        }
         let written = self.c.key_cell.with(|k| self.audit.append(k, &events));
         match written {
             Some(Ok(())) => {}
             Some(Err(e)) => warn!("audit write failed: {e}"),
-            None => st.pending_audit = events,
+            None => {
+                if let Some(AuditEvent { outcome: AuditOutcome::EventsDropped { count }, .. }) = events.first() {
+                    st.audit_dropped = *count;
+                    events.remove(0);
+                }
+                st.pending_audit = events;
+            }
         }
     }
 
@@ -110,15 +130,12 @@ impl Daemon {
             return Err(DenyReason::RateLimited);
         }
         // Prompt flood protection: one prompt on screen, a few waiting.
-        if self.waiting.fetch_add(1, Ordering::SeqCst) > crate::MAX_QUEUED_APPROVALS {
-            self.waiting.fetch_sub(1, Ordering::SeqCst);
-            return Err(DenyReason::QueueFull);
-        }
+        // The guard releases the slot even if this future is cancelled.
+        let _slot = QueueSlot::take(&self.waiting).ok_or(DenyReason::QueueFull)?;
         let permit = self.prompt_gate.acquire().await;
         conn.progress("Waiting for Touch ID approval…").await;
         let result = self.run_backend(prompt, mode).await;
         drop(permit);
-        self.waiting.fetch_sub(1, Ordering::SeqCst);
 
         let key = match result {
             Ok(k) => k,
@@ -198,7 +215,9 @@ impl Daemon {
             return Err(self.deny(req, DenyReason::InternalError).await);
         };
         // Re-check with the verified policy (the pre-check used unverified data).
-        if let Decision::Deny { reason } = evaluate(req, &passgate_domain::GrantSet::new(), &policy, self.c.clock.mono()) {
+        if let Decision::Deny { reason } =
+            evaluate(req, &passgate_domain::GrantSet::new(), &policy, self.c.clock.mono())
+        {
             return Err(self.deny(req, reason).await);
         }
         let ticket = ApprovalTicket::issue(req.id);
@@ -251,6 +270,25 @@ impl Daemon {
             self.c.key_cell.clear();
             self.c.vault.on_lock().await;
         }
+    }
+}
+
+#[allow(clippy::needless_pass_by_value)] // used with map_err
+/// One of the prompt slots (one on screen plus `MAX_QUEUED_APPROVALS`
+/// waiting); released on drop, including on cancellation.
+struct QueueSlot<'a>(&'a std::sync::atomic::AtomicUsize);
+
+impl<'a> QueueSlot<'a> {
+    fn take(counter: &'a std::sync::atomic::AtomicUsize) -> Option<Self> {
+        let prev = counter.fetch_add(1, Ordering::SeqCst);
+        let slot = Self(counter);
+        (prev <= crate::MAX_QUEUED_APPROVALS).then_some(slot)
+    }
+}
+
+impl Drop for QueueSlot<'_> {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
     }
 }
 

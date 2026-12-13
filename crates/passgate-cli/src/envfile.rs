@@ -21,10 +21,7 @@ pub fn parse(text: &str) -> Result<Vec<(String, String)>, Failure> {
             return Err(Failure::bad_request(format!("env file line {}: invalid variable name", n + 1)));
         }
         let v = v.trim();
-        let v = ['"', '\'']
-            .iter()
-            .find_map(|q| v.strip_prefix(*q).and_then(|x| x.strip_suffix(*q)))
-            .unwrap_or(v);
+        let v = ['"', '\''].iter().find_map(|q| v.strip_prefix(*q).and_then(|x| x.strip_suffix(*q))).unwrap_or(v);
         out.push((k.to_owned(), v.to_owned()));
     }
     Ok(out)
@@ -37,7 +34,10 @@ mod tests {
     #[test]
     fn parses_lines() {
         let got = parse("# c\n\nA=1\nexport B = \"pass://V/I/f\"\nC='x y'\n").unwrap();
-        assert_eq!(got, vec![("A".into(), "1".into()), ("B".into(), "pass://V/I/f".into()), ("C".into(), "x y".into())]);
+        assert_eq!(
+            got,
+            vec![("A".into(), "1".into()), ("B".into(), "pass://V/I/f".into()), ("C".into(), "x y".into())]
+        );
         assert!(parse("NOVALUE").is_err());
         assert!(parse("BAD-NAME=1").is_err());
     }

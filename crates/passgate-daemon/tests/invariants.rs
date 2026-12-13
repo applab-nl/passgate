@@ -106,7 +106,10 @@ async fn inv4_grant_not_reused_for_writes() {
     h.user(UserAction::Approve);
     h.call(Request::ItemView { reference: r("pass://Test/Github"), fields: None }).await;
     assert!(is_denied(&h.call(Request::Delete { reference: r("pass://Test/Github") }).await));
-    let edit = Request::Edit { reference: r("pass://Test/Github"), changes: vec![FieldChange { field: "password".into(), value: SecretValue::new("new".into()) }] };
+    let edit = Request::Edit {
+        reference: r("pass://Test/Github"),
+        changes: vec![FieldChange { field: "password".into(), value: SecretValue::new("new".into()) }],
+    };
     assert!(is_denied(&h.call(edit).await));
     assert_eq!(h.prompts(), 3, "every write prompted");
 }
@@ -144,7 +147,10 @@ async fn inv6_prompt_contains_requester_and_items() {
 async fn inv6_edit_prompt_shows_masked_diff() {
     let h = Harness::start().await;
     h.user(UserAction::Approve);
-    let edit = Request::Edit { reference: r("pass://Test/Github"), changes: vec![FieldChange { field: "password".into(), value: SecretValue::new("s3cr3t-new-value".into()) }] };
+    let edit = Request::Edit {
+        reference: r("pass://Test/Github"),
+        changes: vec![FieldChange { field: "password".into(), value: SecretValue::new("s3cr3t-new-value".into()) }],
+    };
     assert_eq!(h.call(edit).await, Response::Ok);
     let p = &h.backend.prompts()[0];
     assert!(p.contains("Edit \"Github\"") && p.contains("password"));
@@ -176,7 +182,10 @@ async fn inv10_forged_policy_file_falls_back_to_strictest() {
     std::fs::write(&path, forged).unwrap();
     // Unverified file says run is allowed, so the user is asked ...
     h.user(UserAction::Approve);
-    let run = Request::Resolve { references: vec![r("pass://Test/Github/password")], purpose: ResolvePurpose::Run { command: "x".into() } };
+    let run = Request::Resolve {
+        references: vec![r("pass://Test/Github/password")],
+        purpose: ResolvePurpose::Run { command: "x".into() },
+    };
     // ... but after unlocking the MAC fails and the strictest policy denies.
     assert!(is_denied(&h.call(run).await));
     let Response::Policy(p) = h.call(Request::PolicyShow).await else { panic!() };
@@ -268,7 +277,10 @@ async fn prompt_flood_cancellations_are_rate_limited() {
     }
     h.user(UserAction::Approve);
     let resp = h.call(get("pass://Test/Github/password")).await;
-    assert!(matches!(&resp, Response::Error { code: ErrorCode::Denied, message } if message.contains("cancelled prompts")), "{resp:?}");
+    assert!(
+        matches!(&resp, Response::Error { code: ErrorCode::Denied, message } if message.contains("cancelled prompts")),
+        "{resp:?}"
+    );
     assert_eq!(h.prompts(), 3, "blocked requester gets no prompt");
     h.as_pid(555);
     assert_eq!(value(&h.call(get("pass://Test/Github/password")).await), GITHUB_PASSWORD, "others unaffected");
@@ -306,10 +318,21 @@ async fn prompt_flood_queue_is_bounded() {
 async fn writes_create_edit_delete_after_fresh_approval() {
     let h = Harness::start().await;
     h.user(UserAction::Approve);
-    let new = NewItem { vault: "Work".into(), kind: ItemKind::Login, title: "DB".into(), username: Some("u".into()), url: None, password: Some(SecretValue::new("pw".into())), note: None };
+    let new = NewItem {
+        vault: "Work".into(),
+        kind: ItemKind::Login,
+        title: "DB".into(),
+        username: Some("u".into()),
+        url: None,
+        password: Some(SecretValue::new("pw".into())),
+        note: None,
+    };
     assert!(matches!(h.call(Request::Create(new)).await, Response::Created { .. }));
     h.user(UserAction::Approve);
-    let edit = Request::Edit { reference: r("pass://Work/DB"), changes: vec![FieldChange { field: "password".into(), value: SecretValue::new("pw2".into()) }] };
+    let edit = Request::Edit {
+        reference: r("pass://Work/DB"),
+        changes: vec![FieldChange { field: "password".into(), value: SecretValue::new("pw2".into()) }],
+    };
     assert_eq!(h.call(edit).await, Response::Ok);
     h.user(UserAction::Approve);
     assert_eq!(value(&h.call(get("pass://Work/DB/password")).await), "pw2");
@@ -324,7 +347,11 @@ async fn resolve_returns_all_values_with_one_approval() {
     let h = Harness::start().await;
     h.user(UserAction::Approve);
     let refs = vec![r("pass://Test/Github/password"), r("pass://Work/AWS/password"), r("pass://Test/Github/username")];
-    let Response::Resolved(v) = h.call(Request::Resolve { references: refs, purpose: ResolvePurpose::Run { command: "env".into() } }).await else { panic!() };
+    let Response::Resolved(v) =
+        h.call(Request::Resolve { references: refs, purpose: ResolvePurpose::Run { command: "env".into() } }).await
+    else {
+        panic!()
+    };
     let got: BTreeSet<&str> = v.iter().map(|x| x.value.expose()).collect();
     assert_eq!(got, BTreeSet::from([GITHUB_PASSWORD, AWS_SECRET, "octocat"]));
     assert_eq!(h.prompts(), 1);
@@ -334,8 +361,14 @@ async fn resolve_returns_all_values_with_one_approval() {
 async fn not_found_is_reported_after_approval() {
     let h = Harness::start().await;
     h.user(UserAction::Approve);
-    assert!(matches!(h.call(get("pass://Test/Nope/password")).await, Response::Error { code: ErrorCode::NotFound, .. }));
-    assert!(matches!(h.call(get("pass://Test/Github/nofield")).await, Response::Error { code: ErrorCode::Denied, .. }), "other field needs approval first");
+    assert!(matches!(
+        h.call(get("pass://Test/Nope/password")).await,
+        Response::Error { code: ErrorCode::NotFound, .. }
+    ));
+    assert!(
+        matches!(h.call(get("pass://Test/Github/nofield")).await, Response::Error { code: ErrorCode::Denied, .. }),
+        "other field needs approval first"
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -346,7 +379,10 @@ async fn logout_wipes_and_login_relays_url() {
     let Response::Status(s) = h.call(Request::Status).await else { panic!() };
     assert!(!s.logged_in && !s.unlocked);
     assert!(!h.state_dir().join("fake/local.key.wrapped").exists());
-    assert!(matches!(h.call(get("pass://Test/Github/password")).await, Response::Error { code: ErrorCode::NotLoggedIn, .. }));
+    assert!(matches!(
+        h.call(get("pass://Test/Github/password")).await,
+        Response::Error { code: ErrorCode::NotLoggedIn, .. }
+    ));
     h.user(UserAction::Approve);
     let (resp, msgs) = h.call_full(Request::Login).await;
     assert_eq!(resp, Response::Ok);

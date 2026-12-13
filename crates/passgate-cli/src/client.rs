@@ -38,9 +38,9 @@ pub async fn call(socket: &Path, request: Request) -> Result<Response, Failure> 
 }
 
 async fn call_inner(socket: &Path, request: Request) -> Result<Response, Failure> {
-    let mut stream = UnixStream::connect(socket)
-        .await
-        .map_err(|e| Failure::unavailable(format!("cannot reach pgated at {} ({e}); is it running?", socket.display())))?;
+    let mut stream = UnixStream::connect(socket).await.map_err(|e| {
+        Failure::unavailable(format!("cannot reach pgated at {} ({e}); is it running?", socket.display()))
+    })?;
     {
         let cred = stream.peer_cred().map_err(|e| Failure::not_genuine(format!("cannot read socket peer: {e}")))?;
         let peer = PeerInfo { fd: stream.as_fd(), pid: cred.pid(), uid: cred.uid() };
@@ -48,7 +48,9 @@ async fn call_inner(socket: &Path, request: Request) -> Result<Response, Failure
     }
     write_frame(&mut stream, &ClientMsg::Request(request)).await.map_err(|e| Failure::unavailable(e.to_string()))?;
     loop {
-        let msg: DaemonMsg = read_frame(&mut stream).await.map_err(|e| Failure::unavailable(format!("daemon connection failed: {e}")))?;
+        let msg: DaemonMsg = read_frame(&mut stream)
+            .await
+            .map_err(|e| Failure::unavailable(format!("daemon connection failed: {e}")))?;
         match msg {
             DaemonMsg::Response(r) => return Ok(r),
             DaemonMsg::Progress(p) => eprintln!("{p}"),
@@ -60,7 +62,9 @@ async fn call_inner(socket: &Path, request: Request) -> Result<Response, Failure
             }
             DaemonMsg::Prompt { kind, message } => {
                 let answer = prompt_user(kind, &message)?;
-                write_frame(&mut stream, &ClientMsg::PromptAnswer(answer)).await.map_err(|e| Failure::unavailable(e.to_string()))?;
+                write_frame(&mut stream, &ClientMsg::PromptAnswer(answer))
+                    .await
+                    .map_err(|e| Failure::unavailable(e.to_string()))?;
             }
         }
     }

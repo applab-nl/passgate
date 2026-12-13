@@ -21,5 +21,5 @@ pub mod vault;
 
 pub use approval::{ApprovalBackend, ApprovalError};
 pub use key::{KeyCell, KeyError, KeyGuard, LocalKey};
-pub use peer::{DaemonVerifier, IdentifyError, PeerInfo, PeerIdentifier, VerifyError};
+pub use peer::{DaemonVerifier, IdentifyError, PeerIdentifier, PeerInfo, VerifyError};
 pub use vault::{Item, LoginUi, NewItemSpec, VaultError, VaultPort, VaultStatus};

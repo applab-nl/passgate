@@ -11,7 +11,9 @@ use passgate_domain::{
     AccessRequest, AuditEvent, AuditOutcome, DenyReason, MaskedDiff, Operation, Policy, PolicyChange, ProcessIdentity,
     prompt_for,
 };
-use passgate_proto::{ErrorCode, FieldValue, PolicyInfo, Request, ResolvePurpose, ResolvedValue, Response, SecretValue, StatusInfo};
+use passgate_proto::{
+    ErrorCode, FieldValue, PolicyInfo, Request, ResolvePurpose, ResolvedValue, Response, SecretValue, StatusInfo,
+};
 use tracing::warn;
 
 use crate::Daemon;
@@ -139,11 +141,23 @@ impl Daemon {
     }
 
     /// Handles one request end to end.
-    pub(crate) async fn dispatch(&self, request: Request, identity: Result<ProcessIdentity, IdentifyError>, conn: &mut Conn) -> Response {
+    pub(crate) async fn dispatch(
+        &self,
+        request: Request,
+        identity: Result<ProcessIdentity, IdentifyError>,
+        conn: &mut Conn,
+    ) -> Response {
         match request {
             Request::Status => return self.status().await,
             Request::PolicyShow => {
-                let p = self.state.lock().await.policy.clone().or_else(|| self.policy_store.peek_unverified()).unwrap_or_default();
+                let p = self
+                    .state
+                    .lock()
+                    .await
+                    .policy
+                    .clone()
+                    .or_else(|| self.policy_store.peek_unverified())
+                    .unwrap_or_default();
                 return Response::Policy(policy_info(&p));
             }
             _ => {}
@@ -169,7 +183,8 @@ impl Daemon {
                 return denied(DenyReason::UnidentifiedRequester);
             }
         };
-        let req = AccessRequest { id: self.next_request_id(), requester, operation: op, received_at: self.c.clock.mono() };
+        let req =
+            AccessRequest { id: self.next_request_id(), requester, operation: op, received_at: self.c.clock.mono() };
         match request {
             Request::Login => self.login(&req, conn).await,
             Request::Logout => self.logout(&req, conn).await,
@@ -190,7 +205,9 @@ impl Daemon {
         let v = &self.c.vault;
         match request {
             Request::ListVaults => v.list_vaults().await.map_or_else(|e| vault_err(&e), Response::Vaults),
-            Request::ListItems { vault } => v.list_items(vault.as_deref()).await.map_or_else(|e| vault_err(&e), Response::Items),
+            Request::ListItems { vault } => {
+                v.list_items(vault.as_deref()).await.map_or_else(|e| vault_err(&e), Response::Items)
+            }
             Request::Get { reference } => match v.read_item(&reference).await {
                 Ok(item) => field_of(&item, &reference).map_or_else(|e| e, Response::Value),
                 Err(e) => vault_err(&e),
@@ -233,8 +250,12 @@ impl Daemon {
                 Response::Resolved(out)
             }
             Request::Create(n) => v.create(n).await.map_or_else(|e| vault_err(&e), |id| Response::Created { id }),
-            Request::Edit { reference, changes } => v.edit(&reference, changes).await.map_or_else(|e| vault_err(&e), |()| Response::Ok),
-            Request::Delete { reference } => v.delete(&reference).await.map_or_else(|e| vault_err(&e), |()| Response::Ok),
+            Request::Edit { reference, changes } => {
+                v.edit(&reference, changes).await.map_or_else(|e| vault_err(&e), |()| Response::Ok)
+            }
+            Request::Delete { reference } => {
+                v.delete(&reference).await.map_or_else(|e| vault_err(&e), |()| Response::Ok)
+            }
             Request::PolicySet(change) => self.set_policy(change).await,
             Request::AuditTail { n } => self.audit_tail(n),
             Request::Status | Request::PolicyShow | Request::Login | Request::Logout => {
@@ -300,14 +321,23 @@ impl Daemon {
         }
         let policy = Policy::default();
         let saved = self.c.key_cell.with(|k| {
-            if matches!(self.policy_store.load(k), crate::policy_store::Loaded::Valid(_)) { Ok(()) } else { self.policy_store.save(k, &policy) }
+            if matches!(self.policy_store.load(k), crate::policy_store::Loaded::Valid(_)) {
+                Ok(())
+            } else {
+                self.policy_store.save(k, &policy)
+            }
         });
         if !matches!(saved, Some(Ok(()))) {
             warn!("cannot save initial policy");
         }
         self.state.lock().await.policy = None;
         let at = self.c.clock.wall();
-        self.audit_event(AuditEvent::for_request(req, AuditOutcome::Allowed { via: passgate_domain::AllowVia::Fresh }, at)).await;
+        self.audit_event(AuditEvent::for_request(
+            req,
+            AuditOutcome::Allowed { via: passgate_domain::AllowVia::Fresh },
+            at,
+        ))
+        .await;
         Response::Ok
     }
 
@@ -338,7 +368,12 @@ impl Daemon {
         }
         match remote {
             Ok(()) => Response::Ok,
-            Err(e) => err(ErrorCode::Internal, format!("local data wiped, but remote logout failed ({e}); revoke the session in your Proton account settings")),
+            Err(e) => err(
+                ErrorCode::Internal,
+                format!(
+                    "local data wiped, but remote logout failed ({e}); revoke the session in your Proton account settings"
+                ),
+            ),
         }
     }
 }

@@ -1,0 +1,32 @@
+[package]
+name = "passgate-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+license = "GPL-3.0-or-later"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+passgate-proto = { path = "../crates/passgate-proto" }
+passgate-domain = { path = "../crates/passgate-domain" }
+
+# Keep the fuzz crate out of the main workspace.
+[workspace]
+members = ["."]
+
+[[bin]]
+name = "decode_frame"
+path = "fuzz_targets/decode_frame.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "parse_ref"
+path = "fuzz_targets/parse_ref.rs"
+test = false
+doc = false
+bench = false

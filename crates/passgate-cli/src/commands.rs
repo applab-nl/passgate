@@ -43,7 +43,9 @@ fn print_json(v: &serde_json::Value) {
 
 fn print_policy(json_out: bool, p: &PolicyInfo) {
     if json_out {
-        print_json(&json!({"grant_ttl_secs": p.grant_ttl_secs, "allow_run": p.allow_run, "allow_writes": p.allow_writes}));
+        print_json(
+            &json!({"grant_ttl_secs": p.grant_ttl_secs, "allow_run": p.allow_run, "allow_writes": p.allow_writes}),
+        );
     } else {
         println!("grant-ttl     {} s", p.grant_ttl_secs);
         println!("allow-run     {}", p.allow_run);
@@ -69,7 +71,11 @@ fn read_stdin_line() -> Result<SecretValue, Failure> {
 
 /// Runs the parsed command line.
 pub async fn run(cli: Cli) -> Result<(), Failure> {
-    let socket = cli.socket.clone().or_else(paths::default_socket).ok_or_else(|| Failure::error("cannot determine socket path"))?;
+    let socket = cli
+        .socket
+        .clone()
+        .or_else(paths::default_socket)
+        .ok_or_else(|| Failure::error("cannot determine socket path"))?;
     let j = cli.json;
     match cli.command {
         Command::Login => {
@@ -113,7 +119,12 @@ pub async fn run(cli: Cli) -> Result<(), Failure> {
         Command::Item(ItemCmd::List { vault }) => match call(&socket, Request::ListItems { vault }).await? {
             Response::Items(items) => {
                 if j {
-                    print_json(&json!(items.iter().map(|i| json!({"id": i.id, "vault": i.vault, "title": i.title, "type": i.kind})).collect::<Vec<_>>()));
+                    print_json(&json!(
+                        items
+                            .iter()
+                            .map(|i| json!({"id": i.id, "vault": i.vault, "title": i.title, "type": i.kind}))
+                            .collect::<Vec<_>>()
+                    ));
                 } else {
                     for i in &items {
                         println!("{}/{}\t{}", i.vault, i.title, i.kind);
@@ -133,7 +144,11 @@ pub async fn run(cli: Cli) -> Result<(), Failure> {
                         if f.secret && !reveal { "********".to_owned() } else { f.value.expose().to_owned() }
                     };
                     if j {
-                        print_json(&json!(fs.iter().map(|f| json!({"name": f.name, "secret": f.secret, "value": shown(f)})).collect::<Vec<_>>()));
+                        print_json(&json!(
+                            fs.iter()
+                                .map(|f| json!({"name": f.name, "secret": f.secret, "value": shown(f)}))
+                                .collect::<Vec<_>>()
+                        ));
                     } else {
                         for f in &fs {
                             println!("{}: {}", f.name, shown(f));
@@ -151,7 +166,9 @@ pub async fn run(cli: Cli) -> Result<(), Failure> {
             }
         }
         Command::Run { env_file, command } => return run_command(&socket, env_file.as_deref(), &command).await,
-        Command::Inject { input, output, force } => return inject(&socket, input.as_deref(), output.as_deref(), force).await,
+        Command::Inject { input, output, force } => {
+            return inject(&socket, input.as_deref(), output.as_deref(), force).await;
+        }
         Command::Item(ItemCmd::Create { vault, kind, title, username, url, password_stdin }) => {
             let kind = match kind {
                 KindArg::Login => ItemKind::Login,
@@ -165,7 +182,11 @@ pub async fn run(cli: Cli) -> Result<(), Failure> {
             let item = NewItem { vault, kind, title, username, url, password, note };
             match call(&socket, Request::Create(item)).await? {
                 Response::Created { id } => {
-                    if j { print_json(&json!({"id": id})) } else { eprintln!("Created item {id}.") }
+                    if j {
+                        print_json(&json!({"id": id}))
+                    } else {
+                        eprintln!("Created item {id}.")
+                    }
                 }
                 r => return Err(Failure::unexpected(&r)),
             }
@@ -175,7 +196,9 @@ pub async fn run(cli: Cli) -> Result<(), Failure> {
             let mut changes = Vec::new();
             for s in set {
                 let Some((field, "-")) = s.split_once('=') else {
-                    return Err(Failure::bad_request("use --set FIELD=- and pass the value on stdin; values are never accepted as arguments"));
+                    return Err(Failure::bad_request(
+                        "use --set FIELD=- and pass the value on stdin; values are never accepted as arguments",
+                    ));
                 };
                 changes.push(FieldChange { field: field.to_owned(), value: read_stdin_line()? });
             }
@@ -194,7 +217,9 @@ pub async fn run(cli: Cli) -> Result<(), Failure> {
         Command::Policy(PolicyCmd::Set { name, value }) => {
             let bool_of = |v: &str| v.parse::<bool>().map_err(|_| Failure::bad_request("expected true or false"));
             let change = match name.as_str() {
-                "grant-ttl" => PolicyChange::GrantTtl(value.parse().map_err(|_| Failure::bad_request("grant-ttl expects seconds (0..300)"))?),
+                "grant-ttl" => PolicyChange::GrantTtl(
+                    value.parse().map_err(|_| Failure::bad_request("grant-ttl expects seconds (0..300)"))?,
+                ),
                 "allow-run" => PolicyChange::AllowRun(bool_of(&value)?),
                 "allow-writes" => PolicyChange::AllowWrites(bool_of(&value)?),
                 _ => return Err(Failure::bad_request("unknown setting; use grant-ttl, allow-run or allow-writes")),
@@ -220,7 +245,11 @@ pub async fn run(cli: Cli) -> Result<(), Failure> {
     Ok(())
 }
 
-async fn resolve(socket: &Path, refs: BTreeSet<ItemRef>, purpose: ResolvePurpose) -> Result<Vec<passgate_proto::ResolvedValue>, Failure> {
+async fn resolve(
+    socket: &Path,
+    refs: BTreeSet<ItemRef>,
+    purpose: ResolvePurpose,
+) -> Result<Vec<passgate_proto::ResolvedValue>, Failure> {
     match call(socket, Request::Resolve { references: refs.into_iter().collect(), purpose }).await? {
         Response::Resolved(v) => Ok(v),
         r => Err(Failure::unexpected(&r)),
@@ -230,7 +259,8 @@ async fn resolve(socket: &Path, refs: BTreeSet<ItemRef>, purpose: ResolvePurpose
 async fn run_command(socket: &Path, env_file: Option<&Path>, command: &[String]) -> Result<(), Failure> {
     let mut vars: Vec<(String, String)> = std::env::vars().collect();
     if let Some(f) = env_file {
-        let text = std::fs::read_to_string(f).map_err(|e| Failure::error(format!("cannot read {}: {e}", f.display())))?;
+        let text =
+            std::fs::read_to_string(f).map_err(|e| Failure::error(format!("cannot read {}: {e}", f.display())))?;
         vars.extend(envfile::parse(&text)?);
     }
     let mut refs = BTreeSet::new();
@@ -244,12 +274,17 @@ async fn run_command(socket: &Path, env_file: Option<&Path>, command: &[String])
     }
     let program = command.first().ok_or_else(|| Failure::bad_request("missing command"))?;
     let mut cmd = std::process::Command::new(program);
-    cmd.args(&command[1..]).env_clear().envs(vars.iter().filter(|(_, v)| !v.starts_with(passgate_domain::naming::REF_SCHEME)).cloned());
+    cmd.args(&command[1..])
+        .env_clear()
+        .envs(vars.iter().filter(|(_, v)| !v.starts_with(passgate_domain::naming::REF_SCHEME)).cloned());
     if !refs.is_empty() {
         let name = Path::new(program).file_name().map_or_else(|| program.clone(), |n| n.to_string_lossy().into_owned());
         let values = resolve(socket, refs, ResolvePurpose::Run { command: name }).await?;
         for (k, r) in ref_vars {
-            let v = values.iter().find(|x| x.reference == r).ok_or_else(|| Failure::error("daemon did not resolve every reference"))?;
+            let v = values
+                .iter()
+                .find(|x| x.reference == r)
+                .ok_or_else(|| Failure::error("daemon did not resolve every reference"))?;
             cmd.env(k, v.value.expose());
         }
     }
@@ -267,7 +302,8 @@ async fn inject(socket: &Path, input: Option<&Path>, output: Option<&Path>, forc
         std::io::stdin().read_to_string(&mut s).map_err(|e| Failure::error(e.to_string()))?;
         s
     };
-    let found = ItemRef::find_placeholders(&template).map_err(|e| Failure::bad_request(format!("invalid reference in template: {e}")))?;
+    let found = ItemRef::find_placeholders(&template)
+        .map_err(|e| Failure::bad_request(format!("invalid reference in template: {e}")))?;
     if let Some(out) = output
         && out.exists()
         && !force
@@ -284,7 +320,10 @@ async fn inject(socket: &Path, input: Option<&Path>, output: Option<&Path>, forc
         let mut last = 0;
         for (range, r) in &found {
             rendered.push_str(&template[last..range.start]);
-            let v = values.iter().find(|x| &x.reference == r).ok_or_else(|| Failure::error("daemon did not resolve every reference"))?;
+            let v = values
+                .iter()
+                .find(|x| &x.reference == r)
+                .ok_or_else(|| Failure::error("daemon did not resolve every reference"))?;
             rendered.push_str(v.value.expose());
             last = range.end;
         }
@@ -295,10 +334,15 @@ async fn inject(socket: &Path, input: Option<&Path>, output: Option<&Path>, forc
         Some(p) => {
             let mut opts = std::fs::OpenOptions::new();
             opts.write(true).mode(0o600);
-            if force { opts.create(true).truncate(true) } else { opts.create_new(true) };
+            if force {
+                opts.create(true).truncate(true)
+            } else {
+                opts.create_new(true)
+            };
             let mut f = opts.open(p).map_err(|e| Failure::error(format!("cannot write {}: {e}", p.display())))?;
             // An existing file keeps its old mode with --force; tighten it.
-            std::fs::set_permissions(p, std::os::unix::fs::PermissionsExt::from_mode(0o600)).map_err(|e| Failure::error(e.to_string()))?;
+            std::fs::set_permissions(p, std::os::unix::fs::PermissionsExt::from_mode(0o600))
+                .map_err(|e| Failure::error(e.to_string()))?;
             f.write_all(rendered.as_bytes()).map_err(|e| Failure::error(e.to_string()))
         }
     }

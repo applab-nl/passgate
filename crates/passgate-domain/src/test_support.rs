@@ -38,8 +38,7 @@ pub fn read(refs: &[&str]) -> Operation {
 }
 
 pub fn arb_ref() -> impl Strategy<Value = ItemRef> {
-    ("[a-c]", "[a-d]", proptest::option::of("[a-c]"))
-        .prop_map(|(v, i, f)| ItemRef::new(&v, &i, f.as_deref()).unwrap())
+    ("[a-c]", "[a-d]", proptest::option::of("[a-c]")).prop_map(|(v, i, f)| ItemRef::new(&v, &i, f.as_deref()).unwrap())
 }
 
 pub fn arb_targets() -> impl Strategy<Value = BTreeSet<ItemRef>> {

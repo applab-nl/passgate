@@ -69,7 +69,13 @@ impl Grant {
     /// Never true for expired grants, other requesters, other classes, or an
     /// empty or larger set of scopes (INV-4). Writes and admin operations
     /// have no class and so cannot even ask.
-    pub fn matches(&self, requester: &RequesterKey, class: &GrantClass, wanted: &BTreeSet<Scope>, now: Timestamp) -> bool {
+    pub fn matches(
+        &self,
+        requester: &RequesterKey,
+        class: &GrantClass,
+        wanted: &BTreeSet<Scope>,
+        now: Timestamp,
+    ) -> bool {
         &self.class == class
             && now < self.expires_at
             && &self.requester == requester
@@ -101,7 +107,13 @@ impl GrantSet {
     }
 
     /// The first grant matching the request, if any.
-    pub fn find(&self, requester: &RequesterKey, class: &GrantClass, scopes: &BTreeSet<Scope>, now: Timestamp) -> Option<&Grant> {
+    pub fn find(
+        &self,
+        requester: &RequesterKey,
+        class: &GrantClass,
+        scopes: &BTreeSet<Scope>,
+        now: Timestamp,
+    ) -> Option<&Grant> {
         self.grants.iter().find(|g| g.matches(requester, class, scopes, now))
     }
 

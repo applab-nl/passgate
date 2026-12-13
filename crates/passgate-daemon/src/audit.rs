@@ -91,14 +91,42 @@ impl AuditLog {
         Some((r.seq, r.mac))
     }
 
-    /// Appends events, chaining onto the last record on disk. A corrupt last
-    /// record does not stop logging; verification will report it.
+    /// Whether the head file authenticates the current end of the log.
+    fn head_consistent(&self, key: &LocalKey, last: Option<&(u64, String)>) -> bool {
+        let head: Option<Head> = std::fs::read(&self.head).ok().and_then(|b| serde_json::from_slice(&b).ok());
+        match (head, last) {
+            (None, None) => true,
+            (Some(h), Some((seq, mac))) => h.mac == head_mac(key, h.seq, &h.last) && h.seq == *seq && &h.last == mac,
+            _ => false,
+        }
+    }
+
+    /// Appends events, chaining onto the last record on disk.
+    ///
+    /// The head is verified first. If it does not authenticate the current
+    /// end of the log (truncation, deletion, replacement), a `Tampered`
+    /// record is written before the new events, so re-MACing the head can
+    /// never hide the damage. A corrupt record does not stop logging.
     pub fn append(&self, key: &LocalKey, events: &[AuditEvent]) -> std::io::Result<()> {
         if events.is_empty() {
             return Ok(());
         }
-        let (mut seq, mut prev) = self.last_record().map_or((0, GENESIS.to_owned()), |(s, m)| (s + 1, m));
-        for event in events {
+        let last = self.last_record();
+        let mut all = Vec::with_capacity(events.len() + 1);
+        if !self.head_consistent(key, last.as_ref()) {
+            all.push(AuditEvent {
+                at: events[0].at,
+                request_id: None,
+                requester: None,
+                operation: None,
+                outcome: passgate_domain::AuditOutcome::Tampered {
+                    what: "audit log end does not match its authenticated head (truncated or replaced)".into(),
+                },
+            });
+        }
+        all.extend_from_slice(events);
+        let (mut seq, mut prev) = last.map_or((0, GENESIS.to_owned()), |(s, m)| (s + 1, m));
+        for event in &all {
             let mac = record_mac(key, seq, &prev, event);
             let rec = Record { seq, event: event.clone(), prev: prev.clone(), mac: mac.clone() };
             append_line(&self.path, &serde_json::to_string(&rec).expect("serializes"))?;
@@ -122,7 +150,8 @@ impl AuditLog {
                 continue;
             };
             if r.seq != expect_seq || r.prev != prev {
-                problem.get_or_insert(format!("record {}: chain broken (deleted, inserted or reordered records)", r.seq));
+                problem
+                    .get_or_insert(format!("record {}: chain broken (deleted, inserted or reordered records)", r.seq));
             }
             if record_mac(key, r.seq, &r.prev, &r.event) != r.mac {
                 problem.get_or_insert(format!("record {}: authentication failed (modified)", r.seq));
@@ -182,7 +211,11 @@ mod tests {
             request_id: Some(i),
             requester: Some("/bin/sh (pid 1)".into()),
             operation: Some(format!("read pass://V/I{i}/password")),
-            outcome: if i.is_multiple_of(2) { AuditOutcome::Allowed { via: AllowVia::Fresh } } else { AuditOutcome::Denied { reason: DenyReason::NotApproved } },
+            outcome: if i.is_multiple_of(2) {
+                AuditOutcome::Allowed { via: AllowVia::Fresh }
+            } else {
+                AuditOutcome::Denied { reason: DenyReason::NotApproved }
+            },
         }
     }
 
@@ -254,12 +287,28 @@ mod tests {
     }
 
     #[test]
+    fn inv12_truncation_stays_visible_after_more_appends() {
+        let (d, log, k) = setup();
+        rewrite(&d, |mut l| {
+            l.pop();
+            l
+        });
+        log.append(&k, &[ev(10)]).unwrap();
+        let v = log.verify(&k);
+        assert!(v.lines.iter().any(|l| l.contains("Tampered")), "{:?}", v.lines);
+        std::fs::remove_file(d.path().join(AUDIT_FILE)).unwrap();
+        log.append(&k, &[ev(11)]).unwrap();
+        assert!(log.verify(&k).lines[0].contains("Tampered"), "deleted log with existing head is recorded");
+    }
+
+    #[test]
     fn logging_continues_after_tampering() {
         let (d, log, k) = setup();
         std::fs::write(d.path().join(AUDIT_FILE), "junk\n").unwrap();
         log.append(&k, &[ev(9)]).unwrap();
         let v = log.verify(&k);
         assert!(v.problem.is_some());
-        assert_eq!(v.lines.len(), 1);
+        assert_eq!(v.lines.len(), 2, "tamper record plus the new event");
+        assert!(v.lines[0].contains("Tampered"));
     }
 }

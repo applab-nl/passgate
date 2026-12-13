@@ -60,7 +60,8 @@ impl KeyGuard for FakeBackend {
             return Err(KeyError::Corrupt);
         }
         let cipher = Aes256Gcm::new_from_slice(&enclave).map_err(|e| KeyError::Backend(e.to_string()))?;
-        let pt = Zeroizing::new(cipher.decrypt(Nonce::from_slice(&blob[..12]), &blob[12..]).map_err(|_| KeyError::Corrupt)?);
+        let pt =
+            Zeroizing::new(cipher.decrypt(Nonce::from_slice(&blob[..12]), &blob[12..]).map_err(|_| KeyError::Corrupt)?);
         let bytes: [u8; 32] = pt.as_slice().try_into().map_err(|_| KeyError::Corrupt)?;
         Ok(LocalKey::from_bytes(bytes))
     }

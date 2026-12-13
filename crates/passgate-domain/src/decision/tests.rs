@@ -35,7 +35,10 @@ fn inv4_grant_reused_by_same_requester_same_item() {
     let first = request(1, identity(10), read(&["pass://Test/Github/password"]));
     let id = approve(&first, &policy, &mut grants).unwrap();
     let again = request(2, identity(10), read(&["pass://Test/Github/password"]));
-    assert_eq!(evaluate(&again, &grants, &policy, T0.plus(Duration::from_secs(59))), Decision::Allow { via: AllowVia::Grant(id) });
+    assert_eq!(
+        evaluate(&again, &grants, &policy, T0.plus(Duration::from_secs(59))),
+        Decision::Allow { via: AllowVia::Grant(id) }
+    );
 }
 
 #[test]
@@ -54,7 +57,10 @@ fn inv4_grant_not_reused_by_other_process_item_or_after_expiry() {
     for req in [&other_proc, &other_item, &other_field, &superset, &pid_reuse] {
         assert!(matches!(evaluate(req, &grants, &policy, T0), Decision::NeedsApproval { .. }), "{:?}", req.operation);
     }
-    assert!(matches!(evaluate(&later, &grants, &policy, T0.plus(Duration::from_secs(60))), Decision::NeedsApproval { .. }));
+    assert!(matches!(
+        evaluate(&later, &grants, &policy, T0.plus(Duration::from_secs(60))),
+        Decision::NeedsApproval { .. }
+    ));
 }
 
 #[test]
@@ -62,8 +68,14 @@ fn inv4_whole_item_grant_covers_its_fields_only() {
     let policy = Policy::default();
     let mut grants = GrantSet::new();
     approve(&request(1, identity(10), read(&["pass://Test/Github"])), &policy, &mut grants);
-    assert!(matches!(evaluate(&request(2, identity(10), read(&["pass://Test/Github/password"])), &grants, &policy, T0), Decision::Allow { .. }));
-    assert!(matches!(evaluate(&request(3, identity(10), read(&["pass://Test/Other/password"])), &grants, &policy, T0), Decision::NeedsApproval { .. }));
+    assert!(matches!(
+        evaluate(&request(2, identity(10), read(&["pass://Test/Github/password"])), &grants, &policy, T0),
+        Decision::Allow { .. }
+    ));
+    assert!(matches!(
+        evaluate(&request(3, identity(10), read(&["pass://Test/Other/password"])), &grants, &policy, T0),
+        Decision::NeedsApproval { .. }
+    ));
 }
 
 #[test]
@@ -102,14 +114,22 @@ fn inv5_ticket_for_other_request_creates_nothing() {
 #[test]
 fn inv10_policy_disables_run_and_writes() {
     let policy = Policy::new(60, false, false).unwrap();
-    let run = request(1, identity(10), Operation::Run { targets: BTreeSet::from([r("pass://a/b/c")]), command: "x".into() });
-    let inject = request(1, identity(10), Operation::Inject { targets: BTreeSet::from([r("pass://a/b/c")]), output: "x".into() });
+    let run =
+        request(1, identity(10), Operation::Run { targets: BTreeSet::from([r("pass://a/b/c")]), command: "x".into() });
+    let inject = request(
+        1,
+        identity(10),
+        Operation::Inject { targets: BTreeSet::from([r("pass://a/b/c")]), output: "x".into() },
+    );
     let del = request(2, identity(10), Operation::Delete { target: r("pass://a/b") });
     assert_eq!(evaluate(&run, &GrantSet::new(), &policy, T0), Decision::Deny { reason: DenyReason::RunDisabled });
     assert_eq!(evaluate(&inject, &GrantSet::new(), &policy, T0), Decision::Deny { reason: DenyReason::RunDisabled });
     assert_eq!(evaluate(&del, &GrantSet::new(), &policy, T0), Decision::Deny { reason: DenyReason::WritesDisabled });
     // Reads are unaffected.
-    assert!(matches!(evaluate(&request(3, identity(10), read(&["pass://a/b/c"])), &GrantSet::new(), &policy, T0), Decision::NeedsApproval { .. }));
+    assert!(matches!(
+        evaluate(&request(3, identity(10), read(&["pass://a/b/c"])), &GrantSet::new(), &policy, T0),
+        Decision::NeedsApproval { .. }
+    ));
 }
 
 #[test]
@@ -137,7 +157,11 @@ fn inv4_grant_not_reused_across_read_run_inject() {
     let mut grants = GrantSet::new();
     let t = BTreeSet::from([r("pass://a/b/c")]);
     approve(&request(1, identity(10), Operation::Read { targets: t.clone() }), &policy, &mut grants);
-    approve(&request(2, identity(10), Operation::Run { targets: t.clone(), command: "npm".into() }), &policy, &mut grants);
+    approve(
+        &request(2, identity(10), Operation::Run { targets: t.clone(), command: "npm".into() }),
+        &policy,
+        &mut grants,
+    );
     let run_other = request(3, identity(10), Operation::Run { targets: t.clone(), command: "curl".into() });
     let inject = request(4, identity(10), Operation::Inject { targets: t.clone(), output: "x".into() });
     let run_same = request(5, identity(10), Operation::Run { targets: t, command: "npm".into() });

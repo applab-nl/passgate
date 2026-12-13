@@ -32,7 +32,11 @@ impl Write for Buf {
 async fn inv9_no_secret_in_logs() {
     let buf = Buf::default();
     let b2 = buf.clone();
-    tracing_subscriber::fmt().with_max_level(tracing::Level::TRACE).with_writer(move || b2.clone()).with_ansi(false).init();
+    tracing_subscriber::fmt()
+        .with_max_level(tracing::Level::TRACE)
+        .with_writer(move || b2.clone())
+        .with_ansi(false)
+        .init();
 
     let h = Harness::start().await;
     let r = |s: &str| ItemRef::parse(s).unwrap();
@@ -44,15 +48,40 @@ async fn inv9_no_secret_in_logs() {
     h.user(UserAction::Approve);
     seen.push(h.call(Request::ItemView { reference: r("pass://Test/Github"), fields: None }).await);
     h.user(UserAction::Approve);
-    let refs: Vec<ItemRef> = ["pass://Test/Github/totp", "pass://Work/AWS/password", "pass://Test/Recovery codes/note", "pass://Test/Github/api-token"].iter().map(|s| r(s)).collect();
-    seen.push(h.call(Request::Resolve { references: refs, purpose: ResolvePurpose::Inject { output: "/tmp/x".into() } }).await);
+    let refs: Vec<ItemRef> = [
+        "pass://Test/Github/totp",
+        "pass://Work/AWS/password",
+        "pass://Test/Recovery codes/note",
+        "pass://Test/Github/api-token",
+    ]
+    .iter()
+    .map(|s| r(s))
+    .collect();
+    seen.push(
+        h.call(Request::Resolve { references: refs, purpose: ResolvePurpose::Inject { output: "/tmp/x".into() } })
+            .await,
+    );
     h.user(UserAction::Approve);
-    seen.push(h.call(Request::Create(NewItem {
-        vault: "Work".into(), kind: ItemKind::Login, title: "New".into(), username: None, url: None,
-        password: Some(SecretValue::new(CANARIES[0].into())), note: None,
-    })).await);
+    seen.push(
+        h.call(Request::Create(NewItem {
+            vault: "Work".into(),
+            kind: ItemKind::Login,
+            title: "New".into(),
+            username: None,
+            url: None,
+            password: Some(SecretValue::new(CANARIES[0].into())),
+            note: None,
+        }))
+        .await,
+    );
     h.user(UserAction::Approve);
-    seen.push(h.call(Request::Edit { reference: r("pass://Test/Gitlab"), changes: vec![FieldChange { field: "password".into(), value: SecretValue::new(CANARIES[1].into()) }] }).await);
+    seen.push(
+        h.call(Request::Edit {
+            reference: r("pass://Test/Gitlab"),
+            changes: vec![FieldChange { field: "password".into(), value: SecretValue::new(CANARIES[1].into()) }],
+        })
+        .await,
+    );
     h.user(UserAction::Cancel);
     seen.push(h.call(get("pass://Work/AWS/password")).await);
     h.user(UserAction::Approve);

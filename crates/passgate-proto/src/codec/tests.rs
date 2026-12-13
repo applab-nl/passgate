@@ -20,12 +20,23 @@ fn all_client_msgs() -> Vec<ClientMsg> {
         ClientMsg::Request(Request::ListItems { vault: Some("V".into()) }),
         ClientMsg::Request(Request::Get { reference: r("pass://V/I/f") }),
         ClientMsg::Request(Request::ItemView { reference: r("pass://V/I"), fields: Some(vec!["a".into()]) }),
-        ClientMsg::Request(Request::Resolve { references: vec![r("pass://V/I/f")], purpose: ResolvePurpose::Run { command: "env".into() } }),
+        ClientMsg::Request(Request::Resolve {
+            references: vec![r("pass://V/I/f")],
+            purpose: ResolvePurpose::Run { command: "env".into() },
+        }),
         ClientMsg::Request(Request::Create(NewItem {
-            vault: "V".into(), kind: ItemKind::Login, title: "T".into(), username: Some("u".into()), url: None,
-            password: Some(SecretValue::new("pw".into())), note: None,
+            vault: "V".into(),
+            kind: ItemKind::Login,
+            title: "T".into(),
+            username: Some("u".into()),
+            url: None,
+            password: Some(SecretValue::new("pw".into())),
+            note: None,
         })),
-        ClientMsg::Request(Request::Edit { reference: r("pass://V/I"), changes: vec![FieldChange { field: "password".into(), value: SecretValue::new("x".into()) }] }),
+        ClientMsg::Request(Request::Edit {
+            reference: r("pass://V/I"),
+            changes: vec![FieldChange { field: "password".into(), value: SecretValue::new("x".into()) }],
+        }),
         ClientMsg::Request(Request::Delete { reference: r("pass://V/I") }),
         ClientMsg::Request(Request::PolicyShow),
         ClientMsg::Request(Request::PolicySet(PolicyChange::GrantTtl(10))),
@@ -42,14 +53,31 @@ fn all_daemon_msgs() -> Vec<DaemonMsg> {
         DaemonMsg::OpenUrl("https://example.invalid".into()),
         DaemonMsg::Response(Response::Ok),
         DaemonMsg::Response(Response::Status(StatusInfo {
-            daemon_version: "0.1.0".into(), backend: "fake".into(), logged_in: true, unlocked: false, grants: 0, policy: policy.clone(),
+            daemon_version: "0.1.0".into(),
+            backend: "fake".into(),
+            logged_in: true,
+            unlocked: false,
+            grants: 0,
+            policy: policy.clone(),
         })),
         DaemonMsg::Response(Response::Policy(policy)),
         DaemonMsg::Response(Response::Vaults(vec![VaultInfo { id: "1".into(), name: "V".into() }])),
-        DaemonMsg::Response(Response::Items(vec![ItemSummary { id: "1".into(), vault: "V".into(), title: "T".into(), kind: "login".into() }])),
+        DaemonMsg::Response(Response::Items(vec![ItemSummary {
+            id: "1".into(),
+            vault: "V".into(),
+            title: "T".into(),
+            kind: "login".into(),
+        }])),
         DaemonMsg::Response(Response::Value(SecretValue::new("s".into()))),
-        DaemonMsg::Response(Response::Fields(vec![FieldValue { name: "password".into(), secret: true, value: SecretValue::new("s".into()) }])),
-        DaemonMsg::Response(Response::Resolved(vec![ResolvedValue { reference: r("pass://V/I/f"), value: SecretValue::new("s".into()) }])),
+        DaemonMsg::Response(Response::Fields(vec![FieldValue {
+            name: "password".into(),
+            secret: true,
+            value: SecretValue::new("s".into()),
+        }])),
+        DaemonMsg::Response(Response::Resolved(vec![ResolvedValue {
+            reference: r("pass://V/I/f"),
+            value: SecretValue::new("s".into()),
+        }])),
         DaemonMsg::Response(Response::Audit(vec!["line".into()])),
         DaemonMsg::Response(Response::Created { id: "x".into() }),
         DaemonMsg::Response(Response::Error { code: ErrorCode::Denied, message: "no".into() }),
@@ -75,7 +103,10 @@ fn cbor(v: &ciborium::Value) -> Vec<u8> {
 #[test]
 fn inv13_rejects_wrong_version() {
     use ciborium::Value;
-    let payload = cbor(&Value::Map(vec![(Value::Text("v".into()), Value::Integer(2.into())), (Value::Text("msg".into()), Value::Text("Status".into()))]));
+    let payload = cbor(&Value::Map(vec![
+        (Value::Text("v".into()), Value::Integer(2.into())),
+        (Value::Text("msg".into()), Value::Text("Status".into())),
+    ]));
     assert!(matches!(decode::<ClientMsg>(&payload), Err(FrameError::WrongVersion(2))));
 }
 
@@ -89,24 +120,49 @@ fn inv13_rejects_unknown_fields_and_variants() {
         }
         cbor(&Value::Map(m))
     };
-    assert!(decode::<ClientMsg>(&env(Value::Map(vec![(Value::Text("Request".into()), Value::Text("Status".into()))]), false)).is_ok());
-    assert!(matches!(decode::<ClientMsg>(&env(Value::Map(vec![(Value::Text("Request".into()), Value::Text("Status".into()))]), true)), Err(FrameError::Malformed)));
-    assert!(matches!(decode::<ClientMsg>(&env(Value::Map(vec![(Value::Text("Request".into()), Value::Text("Bogus".into()))]), false)), Err(FrameError::Malformed)));
-    let list_items_extra = Value::Map(vec![(Value::Text("Request".into()), Value::Map(vec![(
-        Value::Text("ListItems".into()),
-        Value::Map(vec![(Value::Text("vault".into()), Value::Null), (Value::Text("evil".into()), Value::Null)]),
-    )]))]);
+    assert!(
+        decode::<ClientMsg>(&env(
+            Value::Map(vec![(Value::Text("Request".into()), Value::Text("Status".into()))]),
+            false
+        ))
+        .is_ok()
+    );
+    assert!(matches!(
+        decode::<ClientMsg>(&env(
+            Value::Map(vec![(Value::Text("Request".into()), Value::Text("Status".into()))]),
+            true
+        )),
+        Err(FrameError::Malformed)
+    ));
+    assert!(matches!(
+        decode::<ClientMsg>(&env(
+            Value::Map(vec![(Value::Text("Request".into()), Value::Text("Bogus".into()))]),
+            false
+        )),
+        Err(FrameError::Malformed)
+    ));
+    let list_items_extra = Value::Map(vec![(
+        Value::Text("Request".into()),
+        Value::Map(vec![(
+            Value::Text("ListItems".into()),
+            Value::Map(vec![(Value::Text("vault".into()), Value::Null), (Value::Text("evil".into()), Value::Null)]),
+        )]),
+    )]);
     assert!(matches!(decode::<ClientMsg>(&env(list_items_extra, false)), Err(FrameError::Malformed)));
 }
 
 #[test]
 fn inv13_rejects_invalid_reference_on_the_wire() {
     use ciborium::Value;
-    let get = Value::Map(vec![(Value::Text("Request".into()), Value::Map(vec![(
-        Value::Text("Get".into()),
-        Value::Map(vec![(Value::Text("reference".into()), Value::Text("pass://a/b\u{202E}/c".into()))]),
-    )]))]);
-    let payload = cbor(&Value::Map(vec![(Value::Text("v".into()), Value::Integer(1.into())), (Value::Text("msg".into()), get)]));
+    let get = Value::Map(vec![(
+        Value::Text("Request".into()),
+        Value::Map(vec![(
+            Value::Text("Get".into()),
+            Value::Map(vec![(Value::Text("reference".into()), Value::Text("pass://a/b\u{202E}/c".into()))]),
+        )]),
+    )]);
+    let payload =
+        cbor(&Value::Map(vec![(Value::Text("v".into()), Value::Integer(1.into())), (Value::Text("msg".into()), get)]));
     assert!(matches!(decode::<ClientMsg>(&payload), Err(FrameError::Malformed)));
 }
 

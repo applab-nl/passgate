@@ -3,13 +3,7 @@
 //! scan logs, stderr, audit files and argv for them.
 
 /// Every canary value seeded by [`crate::FakeVault::seeded`].
-pub const CANARIES: &[&str] = &[
-    GITHUB_PASSWORD,
-    GITHUB_TOTP,
-    AWS_SECRET,
-    NOTE_TEXT,
-    CUSTOM_TOKEN,
-];
+pub const CANARIES: &[&str] = &[GITHUB_PASSWORD, GITHUB_TOTP, AWS_SECRET, NOTE_TEXT, CUSTOM_TOKEN];
 
 /// `pass://Test/Github/password`.
 pub const GITHUB_PASSWORD: &str = "canary-gh-pw-7f3a9c";

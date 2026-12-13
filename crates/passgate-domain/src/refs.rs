@@ -240,10 +240,7 @@ mod tests {
             assert_eq!(ItemRef::parse(input), Err(err), "{input:?}");
         }
         assert_eq!(ItemRef::parse(&format!("pass://{}/b", "v".repeat(2000))), Err(RefError::TooLong));
-        assert_eq!(
-            ItemRef::parse(&format!("pass://{}/b", "v".repeat(300))),
-            Err(RefError::SegmentTooLong)
-        );
+        assert_eq!(ItemRef::parse(&format!("pass://{}/b", "v".repeat(300))), Err(RefError::SegmentTooLong));
     }
 
     #[test]
@@ -267,9 +264,7 @@ mod tests {
     }
 
     fn segment() -> impl Strategy<Value = String> {
-        "[A-Za-z0-9_ -]{0,30}[A-Za-z0-9_-]".prop_filter("not dot", |s| {
-            s != "." && s != ".." && !s.starts_with(' ')
-        })
+        "[A-Za-z0-9_ -]{0,30}[A-Za-z0-9_-]".prop_filter("not dot", |s| s != "." && s != ".." && !s.starts_with(' '))
     }
 
     proptest! {

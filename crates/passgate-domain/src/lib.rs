@@ -26,7 +26,9 @@ pub use audit::{AuditEvent, AuditOutcome};
 pub use decision::{AllowVia, ApprovalTicket, Decision, DenyReason, evaluate, grant_after_approval};
 pub use grants::{Grant, GrantId, GrantSet, Scope};
 pub use identity::{CodeSignature, ProcessIdentity, ProcessSummary, RequesterKey};
-pub use operation::{AccessRequest, GrantClass, ItemKind, MaskedDiff, Operation, OperationKind, PolicyChange, RequestId};
+pub use operation::{
+    AccessRequest, GrantClass, ItemKind, MaskedDiff, Operation, OperationKind, PolicyChange, RequestId,
+};
 pub use policy::{Policy, PolicyError};
 pub use prompt::{ApprovalPrompt, prompt_for};
 pub use ratelimit::CancellationLimiter;

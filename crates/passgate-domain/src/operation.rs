@@ -231,9 +231,17 @@ mod tests {
         assert_eq!(Operation::Inject { targets: t, output: "x".into() }.kind(), OperationKind::Read);
         let create = Operation::Create { vault: "v".into(), kind: ItemKind::Login, title: "t".into() };
         assert_eq!(create.kind(), OperationKind::Write);
-        assert_eq!(Operation::Edit { target: r("pass://a/b"), diff: MaskedDiff::default() }.kind(), OperationKind::Write);
+        assert_eq!(
+            Operation::Edit { target: r("pass://a/b"), diff: MaskedDiff::default() }.kind(),
+            OperationKind::Write
+        );
         assert_eq!(Operation::Delete { target: r("pass://a/b") }.kind(), OperationKind::Write);
-        for op in [Operation::Login, Operation::Logout, Operation::ReadAudit, Operation::ChangePolicy { change: PolicyChange::GrantTtl(1) }] {
+        for op in [
+            Operation::Login,
+            Operation::Logout,
+            Operation::ReadAudit,
+            Operation::ChangePolicy { change: PolicyChange::GrantTtl(1) },
+        ] {
             assert_eq!(op.kind(), OperationKind::Admin);
             assert!(op.scopes().is_empty());
         }

@@ -40,7 +40,13 @@ impl FakeVault {
     pub fn new(key: KeyCell) -> Self {
         Self {
             key,
-            state: Mutex::new(State { logged_in: false, items: Vec::new(), vaults: Vec::new(), next_id: 1, trashed: Vec::new() }),
+            state: Mutex::new(State {
+                logged_in: false,
+                items: Vec::new(),
+                vaults: Vec::new(),
+                next_id: 1,
+                trashed: Vec::new(),
+            }),
         }
     }
 
@@ -59,14 +65,26 @@ impl FakeVault {
                 fields: fields.iter().map(|(n, s, val)| ((*n).to_owned(), *s, (*val).to_owned())).collect(),
             };
             s.items = vec![
-                mk("item-github", "Test", "Github", "login", &[
-                    ("username", false, "octocat"),
-                    ("password", true, GITHUB_PASSWORD),
-                    ("url", false, "https://github.com"),
-                    ("totp", true, GITHUB_TOTP),
-                    ("api-token", true, CUSTOM_TOKEN),
-                ]),
-                mk("item-gitlab", "Test", "Gitlab", "login", &[("username", false, "tanuki"), ("password", true, "gitlab-pw")]),
+                mk(
+                    "item-github",
+                    "Test",
+                    "Github",
+                    "login",
+                    &[
+                        ("username", false, "octocat"),
+                        ("password", true, GITHUB_PASSWORD),
+                        ("url", false, "https://github.com"),
+                        ("totp", true, GITHUB_TOTP),
+                        ("api-token", true, CUSTOM_TOKEN),
+                    ],
+                ),
+                mk(
+                    "item-gitlab",
+                    "Test",
+                    "Gitlab",
+                    "login",
+                    &[("username", false, "tanuki"), ("password", true, "gitlab-pw")],
+                ),
                 mk("item-note", "Test", "Recovery codes", "note", &[("note", true, NOTE_TEXT)]),
                 mk("item-aws", "Work", "AWS", "login", &[("username", false, "admin"), ("password", true, AWS_SECRET)]),
             ];
@@ -147,7 +165,12 @@ impl VaultPort for FakeVault {
         Ok(s.items
             .iter()
             .filter(|i| vault.is_none_or(|v| v == i.vault))
-            .map(|i| ItemSummary { id: i.id.clone(), vault: i.vault.clone(), title: i.title.clone(), kind: i.kind.clone() })
+            .map(|i| ItemSummary {
+                id: i.id.clone(),
+                vault: i.vault.clone(),
+                title: i.title.clone(),
+                kind: i.kind.clone(),
+            })
             .collect())
     }
 
@@ -162,7 +185,11 @@ impl VaultPort for FakeVault {
             fields: i
                 .fields
                 .iter()
-                .map(|(n, secret, v)| FieldValue { name: n.clone(), secret: *secret, value: SecretValue::new(v.clone()) })
+                .map(|(n, secret, v)| FieldValue {
+                    name: n.clone(),
+                    secret: *secret,
+                    value: SecretValue::new(v.clone()),
+                })
                 .collect(),
         })
     }

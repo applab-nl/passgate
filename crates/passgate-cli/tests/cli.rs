@@ -78,10 +78,19 @@ fn status_needs_no_approval() {
 fn get_prints_value_after_approval_only() {
     let e = Env::start();
     e.user("cancel");
-    e.pgate().args(["get", "pass://Test/Github/password"]).assert().code(3).stdout("").stderr(predicate::str::contains("not approved"));
+    e.pgate()
+        .args(["get", "pass://Test/Github/password"])
+        .assert()
+        .code(3)
+        .stdout("")
+        .stderr(predicate::str::contains("not approved"));
     e.user("approve");
     e.pgate().args(["get", "pass://Test/Github/password"]).assert().success().stdout(GITHUB_PASSWORD);
-    e.pgate().args(["get", "--newline", "pass://Test/Github/password"]).assert().success().stdout(format!("{GITHUB_PASSWORD}\n"));
+    e.pgate()
+        .args(["get", "--newline", "pass://Test/Github/password"])
+        .assert()
+        .success()
+        .stdout(format!("{GITHUB_PASSWORD}\n"));
 }
 
 #[test]
@@ -95,7 +104,8 @@ fn grant_is_shared_by_calls_from_the_same_parent() {
     // Through an intermediate shell, the requester is that shell: denied.
     let bin = assert_cmd::cargo::cargo_bin("pgate");
     let cmd = format!("{} get pass://Test/Github/password; echo done", bin.display());
-    let out = std::process::Command::new("/bin/sh").arg("-c").arg(cmd).env("PASSGATE_SOCKET", &e.socket).output().unwrap();
+    let out =
+        std::process::Command::new("/bin/sh").arg("-c").arg(cmd).env("PASSGATE_SOCKET", &e.socket).output().unwrap();
     assert!(!String::from_utf8_lossy(&out.stdout).contains(GITHUB_PASSWORD));
 }
 
@@ -104,7 +114,11 @@ fn exit_codes() {
     let e = Env::start();
     e.user("approve");
     e.pgate().args(["get", "pass://Test/Nope/password"]).assert().code(6);
-    e.pgate().args(["get", "pass://Test/Github"]).assert().code(8).stderr(predicate::str::contains("must name a field"));
+    e.pgate()
+        .args(["get", "pass://Test/Github"])
+        .assert()
+        .code(8)
+        .stderr(predicate::str::contains("must name a field"));
     e.pgate().args(["get", "not-a-ref"]).assert().code(8);
     e.pgate().arg("bogus").assert().code(2);
     e.pgate().env("PASSGATE_SOCKET", e.path("missing.sock")).arg("status").assert().code(4);
@@ -133,7 +147,11 @@ fn item_view_masks_unless_reveal() {
     let text = String::from_utf8(out).unwrap();
     assert!(text.contains("username: octocat") && text.contains("password: ********"));
     assert_no_canary("masked item view", &text);
-    e.pgate().args(["item", "view", "pass://Test/Github", "--fields", "password", "--reveal", "--json"]).assert().success().stdout(predicate::str::contains(GITHUB_PASSWORD));
+    e.pgate()
+        .args(["item", "view", "pass://Test/Github", "--fields", "password", "--reveal", "--json"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains(GITHUB_PASSWORD));
 }
 
 #[test]
@@ -178,7 +196,14 @@ fn inject_writes_0600_and_refuses_overwrite() {
     e.pgate().args(["inject", "-i"]).arg(&tpl).arg("-o").arg(&out).assert().success();
     assert_eq!(std::fs::read_to_string(&out).unwrap(), format!("user=octocat\npw={GITHUB_PASSWORD}\n"));
     assert_eq!(std::fs::metadata(&out).unwrap().permissions().mode() & 0o777, 0o600);
-    e.pgate().args(["inject", "-i"]).arg(&tpl).arg("-o").arg(&out).assert().code(8).stderr(predicate::str::contains("--force"));
+    e.pgate()
+        .args(["inject", "-i"])
+        .arg(&tpl)
+        .arg("-o")
+        .arg(&out)
+        .assert()
+        .code(8)
+        .stderr(predicate::str::contains("--force"));
     std::fs::set_permissions(&out, std::fs::Permissions::from_mode(0o644)).unwrap();
     e.pgate().args(["inject", "--force", "-i"]).arg(&tpl).arg("-o").arg(&out).assert().success();
     assert_eq!(std::fs::metadata(&out).unwrap().permissions().mode() & 0o777, 0o600);
@@ -188,10 +213,22 @@ fn inject_writes_0600_and_refuses_overwrite() {
 fn writes_take_values_from_stdin_only() {
     let e = Env::start();
     e.user("approve");
-    e.pgate().args(["item", "create", "--vault", "Work", "--title", "DB", "--username", "admin", "--password-stdin"]).write_stdin("from-stdin\n").assert().success();
+    e.pgate()
+        .args(["item", "create", "--vault", "Work", "--title", "DB", "--username", "admin", "--password-stdin"])
+        .write_stdin("from-stdin\n")
+        .assert()
+        .success();
     e.pgate().args(["get", "pass://Work/DB/password"]).assert().success().stdout("from-stdin");
-    e.pgate().args(["item", "edit", "pass://Work/DB", "--set", "password=literal"]).assert().code(8).stderr(predicate::str::contains("never accepted as arguments"));
-    e.pgate().args(["item", "edit", "pass://Work/DB", "--set", "password=-"]).write_stdin("changed\n").assert().success();
+    e.pgate()
+        .args(["item", "edit", "pass://Work/DB", "--set", "password=literal"])
+        .assert()
+        .code(8)
+        .stderr(predicate::str::contains("never accepted as arguments"));
+    e.pgate()
+        .args(["item", "edit", "pass://Work/DB", "--set", "password=-"])
+        .write_stdin("changed\n")
+        .assert()
+        .success();
     e.pgate().args(["item", "delete", "pass://Work/DB"]).assert().success();
     e.pgate().args(["get", "pass://Work/DB/password"]).assert().code(6);
 }

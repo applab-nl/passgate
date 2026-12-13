@@ -24,7 +24,9 @@ impl FakePeerIdentifier {
     }
 
     /// Uses `f` instead (in-process tests).
-    pub fn scripted(f: impl Fn(&PeerInfo<'_>) -> Result<ProcessIdentity, IdentifyError> + Send + Sync + 'static) -> Self {
+    pub fn scripted(
+        f: impl Fn(&PeerInfo<'_>) -> Result<ProcessIdentity, IdentifyError> + Send + Sync + 'static,
+    ) -> Self {
         Self { scripted: Some(Arc::new(f)) }
     }
 }
@@ -47,7 +49,8 @@ impl PeerIdentifier for FakePeerIdentifier {
         let client = sys.process(Pid::from_u32(client_pid)).ok_or(IdentifyError::ProcessGone)?;
         let parent_pid = client.parent().ok_or(IdentifyError::ProcessGone)?;
         let parent = sys.process(parent_pid).ok_or(IdentifyError::ProcessGone)?;
-        let executable: PathBuf = parent.exe().map(PathBuf::from).ok_or_else(|| IdentifyError::Other("no executable path".into()))?;
+        let executable: PathBuf =
+            parent.exe().map(PathBuf::from).ok_or_else(|| IdentifyError::Other("no executable path".into()))?;
         let mut ancestors = Vec::new();
         let mut cur = parent.parent();
         while let Some(p) = cur {

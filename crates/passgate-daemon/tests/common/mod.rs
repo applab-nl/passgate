@@ -22,7 +22,10 @@ pub fn identity(pid: u32) -> ProcessIdentity {
         pid_version: 1,
         executable: PathBuf::from("/bin/bash"),
         code_signature: CodeSignature::Unsigned,
-        ancestors: vec![ProcessSummary { pid: 2, name: "claude".into() }, ProcessSummary { pid: 1, name: "zsh".into() }],
+        ancestors: vec![
+            ProcessSummary { pid: 2, name: "claude".into() },
+            ProcessSummary { pid: 1, name: "zsh".into() },
+        ],
     }
 }
 
