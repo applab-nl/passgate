@@ -22,9 +22,10 @@ cask "passgate" do
   # pgate goes to /usr/local/bin owned by root, NOT to Homebrew's bin: that
   # directory is writable by the user, so an agent could swap in a fake pgate
   # that your scripts would then call. The script refuses a /usr/local/bin
-  # that is not root-owned all the way up, copies pgate to a root-owned temp
-  # file, and checks its Developer ID signature there before moving it into
-  # place (the staged copy is user-writable). Runs as root: asks for your password.
+  # that is not root-owned all the way up, copies pgate into a private
+  # root-owned temp file, and checks its Developer ID signature there before
+  # making it executable and moving it into place (the staged copy is
+  # user-writable). Runs as root: asks for your password.
   postflight_steps do
     run "/bin/sh",
         args: ["-c", <<~'SH', "passgate-install", "{{staged_path}}/pgate"],
@@ -39,14 +40,22 @@ cask "passgate" do
             fi
             d=$(/usr/bin/dirname "$d")
           done
+          if [ -L "$1" ] || [ ! -f "$1" ]; then
+            echo "passgate: $1 is not a regular file; refusing to install it" >&2
+            exit 1
+          fi
+          # mktemp creates the file 0600 and root-owned: whatever is read
+          # stays private until the signature check has passed.
           tmp=$(/usr/bin/mktemp "$dir/.pgate.XXXXXX")
-          /usr/bin/install -m 0755 -o root -g wheel "$1" "$tmp"
+          /bin/cat "$1" > "$tmp"
           req='anchor apple generic and certificate leaf[subject.OU] = "SKY83A8GKX" and identifier "nl.applab.passgate.cli"'
           if ! /usr/bin/codesign --verify --strict --test-requirement="=$req" "$tmp"; then
             /bin/rm -f "$tmp"
             echo "passgate: pgate is not signed by Passgate's Developer ID; refusing to install it" >&2
             exit 1
           fi
+          /usr/sbin/chown root:wheel "$tmp"
+          /bin/chmod 0755 "$tmp"
           /bin/mv -f "$tmp" "$dir/pgate"
         SH
         sudo: true
