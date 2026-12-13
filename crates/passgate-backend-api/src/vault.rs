@@ -31,9 +31,13 @@ pub struct Item {
 }
 
 impl Item {
-    /// Finds a field by exact name.
+    /// Finds a field by exact name, else case-insensitively (as `pass-cli`
+    /// does).
     pub fn field(&self, name: &str) -> Option<&FieldValue> {
-        self.fields.iter().find(|f| f.name == name)
+        self.fields
+            .iter()
+            .find(|f| f.name == name)
+            .or_else(|| self.fields.iter().find(|f| f.name.eq_ignore_ascii_case(name)))
     }
 }
 
@@ -99,4 +103,7 @@ pub trait VaultPort: Send + Sync {
     async fn edit(&self, reference: &ItemRef, changes: Vec<FieldChange>) -> Result<(), VaultError>;
     /// Deletes (trashes) an item.
     async fn delete(&self, reference: &ItemRef) -> Result<(), VaultError>;
+    /// Called when the daemon forgets the local key: drop every decrypted
+    /// cache, database handle and client holding key material.
+    async fn on_lock(&self) {}
 }

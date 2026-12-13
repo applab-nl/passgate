@@ -222,6 +222,7 @@ impl Daemon {
         self.flush_audit().await;
         self.state.lock().await.grants.clear();
         self.c.key_cell.clear();
+        self.c.vault.on_lock().await;
     }
 
     /// Expires grants; forgets the key when none is left.
@@ -248,6 +249,7 @@ impl Daemon {
         let no_grants = self.state.lock().await.grants.is_empty();
         if no_grants && self.active.load(Ordering::SeqCst) == 0 && self.c.key_cell.is_unlocked() {
             self.c.key_cell.clear();
+            self.c.vault.on_lock().await;
         }
     }
 }
