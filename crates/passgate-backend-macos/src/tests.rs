@@ -142,8 +142,7 @@ fn inv6_apple_platform_binary_is_signed_by_apple() {
     let _ = child.kill();
     let _ = child.wait();
     match sig {
-        Ok(CodeSignature::Signed { team_id, signing_id }) => {
-            assert_eq!(team_id, "");
+        Ok(CodeSignature::Apple { signing_id }) => {
             assert!(signing_id.starts_with("com.apple."), "{signing_id}");
         }
         other => panic!("unexpected signature {other:?}"),

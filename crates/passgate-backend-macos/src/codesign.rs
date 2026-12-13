@@ -122,8 +122,8 @@ fn signing_info(code: &SecCode) -> Option<CFRetained<CFDictionary>> {
 
 /// Classifies a running code object (INV-6). Fails towards `Unsigned`:
 /// invalid, ad-hoc, or not chained to Apple's CA all count as unsigned.
-/// `team_id` is empty only for code that satisfies `anchor apple`
-/// (Apple's own platform binaries).
+/// [`CodeSignature::Apple`] is returned only for code that satisfies
+/// `anchor apple` (Apple's own platform binaries).
 fn signature_of(code: &SecCode) -> CodeSignature {
     if check(code, None) != ERR_SEC_SUCCESS {
         return CodeSignature::Unsigned;
@@ -146,7 +146,7 @@ fn signature_of(code: &SecCode) -> CodeSignature {
                 CodeSignature::Unsigned
             }
         }
-        None if satisfies(code, "anchor apple") => CodeSignature::Signed { team_id: String::new(), signing_id },
+        None if satisfies(code, "anchor apple") => CodeSignature::Apple { signing_id },
         None => CodeSignature::Unsigned,
     }
 }

@@ -25,7 +25,7 @@ use serde::{Deserialize, Serialize};
 use crate::identity::{CodeSignature, ProcessIdentity};
 use crate::operation::{AccessRequest, Operation, PolicyChange};
 use crate::refs::ItemRef;
-use crate::sanitize::{escape_name, truncate_chars, truncate_chars_left};
+use crate::sanitize::{escape_name, truncate_chars, truncate_chars_middle};
 
 /// Maximum characters per line.
 pub const MAX_LINE_CHARS: usize = 120;
@@ -136,12 +136,12 @@ fn title_for(op: &Operation) -> String {
         Operation::Run { targets, command } => format!(
             "Give {} to command \"{}\"",
             secrets(targets.len()),
-            truncate_chars(&escape_name(command), COMMAND_MAX)
+            truncate_chars_middle(&escape_name(command), COMMAND_MAX)
         ),
         Operation::Inject { targets, output } => format!(
             "Write {} into file \"{}\"",
             secrets(targets.len()),
-            truncate_chars_left(&escape_name(output), PATH_MAX)
+            truncate_chars_middle(&escape_name(output), PATH_MAX)
         ),
         Operation::Create { vault, kind, title } => {
             format!("Create {} item \"{}\" ({})", kind.as_str(), name(title), name(vault))
@@ -166,9 +166,13 @@ fn title_for(op: &Operation) -> String {
 /// names (they are escaped).
 fn requester_line(who: &ProcessIdentity) -> String {
     let l = match &who.code_signature {
-        CodeSignature::Signed { team_id, .. } if team_id.is_empty() => {
-            format!("{REQUESTER_MARK} {} · Apple · pid {}", name(&who.name()), who.pid)
-        }
+        CodeSignature::Apple { .. } => format!("{REQUESTER_MARK} {} · Apple · pid {}", name(&who.name()), who.pid),
+        // Malformed (no team): never trusted, shown like unsigned code.
+        CodeSignature::Signed { team_id, .. } if team_id.is_empty() => format!(
+            "{UNSIGNED_MARK} {} · UNSIGNED · pid {}",
+            truncate_chars_middle(&escape_name(&who.executable.display().to_string()), PATH_MAX),
+            who.pid
+        ),
         CodeSignature::Signed { team_id, signing_id } => format!(
             "{REQUESTER_MARK} {} · {} ({}) · pid {}",
             name(&who.name()),
@@ -178,7 +182,7 @@ fn requester_line(who: &ProcessIdentity) -> String {
         ),
         CodeSignature::Unsigned => format!(
             "{UNSIGNED_MARK} {} · UNSIGNED · pid {}",
-            truncate_chars_left(&escape_name(&who.executable.display().to_string()), PATH_MAX),
+            truncate_chars_middle(&escape_name(&who.executable.display().to_string()), PATH_MAX),
             who.pid
         ),
     };

@@ -134,6 +134,15 @@ proptest! {
         prop_assert!(text.chars().count() <= MAX_PROMPT_CHARS);
         prop_assert!(a.body_lines.iter().all(|l| l.chars().count() <= MAX_LINE_CHARS));
         match &who.code_signature {
+            CodeSignature::Apple { .. } => {
+                prop_assert!(text.contains(REQUESTER_MARK));
+                prop_assert!(text.contains(" · Apple · "));
+                prop_assert!(!text.contains(UNSIGNED_MARK));
+            }
+            CodeSignature::Signed { team_id, .. } if team_id.is_empty() => {
+                prop_assert!(!text.contains(" · Apple · "), "a team-less signature is never labelled Apple");
+                prop_assert!(text.contains(" · UNSIGNED · "));
+            }
             CodeSignature::Unsigned => {
                 prop_assert!(text.contains(&crate::sanitize::escape_name(&who.executable.display().to_string())));
                 prop_assert!(text.contains(" · UNSIGNED · "));
@@ -142,8 +151,7 @@ proptest! {
             CodeSignature::Signed { team_id, .. } => {
                 prop_assert!(text.contains(REQUESTER_MARK));
                 prop_assert!(!text.contains(UNSIGNED_MARK));
-                if team_id.is_empty() { prop_assert!(text.contains(" · Apple · ")); }
-                else { prop_assert!(text.contains(&crate::sanitize::escape_name(team_id))); }
+                prop_assert!(text.contains(&crate::sanitize::escape_name(team_id)));
             }
         }
         let pid_suffix = format!(" · pid {}", who.pid);
@@ -193,6 +201,7 @@ fn long_names_never_cut_off_trust_words_pid_or_command() {
     let requester = p.body_lines.iter().find(|l| l.starts_with(UNSIGNED_MARK)).unwrap();
     assert!(requester.ends_with(" · UNSIGNED · pid 77"), "{requester}");
     assert!(requester.contains("…") && requester.contains("/payload"), "path keeps its file name: {requester}");
+    assert!(requester.contains(" /tmp/"), "path keeps its root: {requester}");
     assert!(p.body_lines.iter().all(|l| l.chars().count() <= MAX_LINE_CHARS));
 }
 

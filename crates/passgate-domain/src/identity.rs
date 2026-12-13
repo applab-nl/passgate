@@ -14,9 +14,16 @@ use crate::sanitize::escape_for_display;
 /// Code-signing status of an executable.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum CodeSignature {
-    /// Validly signed. `team_id` is empty for Apple platform binaries.
+    /// An Apple platform binary. Only a platform backend may produce this,
+    /// after the code satisfied the `anchor apple` requirement.
+    Apple {
+        /// Code-signing identifier (for example `com.apple.zsh`).
+        signing_id: String,
+    },
+    /// Validly signed by a Developer ID team. A `Signed` value with an empty
+    /// `team_id` is malformed and is shown as unsigned.
     Signed {
-        /// Apple team identifier (empty for platform binaries).
+        /// Apple team identifier.
         team_id: String,
         /// Code-signing identifier.
         signing_id: String,
@@ -28,9 +35,8 @@ pub enum CodeSignature {
 impl fmt::Display for CodeSignature {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Signed { team_id, signing_id } if team_id.is_empty() => {
-                write!(f, "signed by Apple: {}", escape_for_display(signing_id))
-            }
+            Self::Apple { signing_id } => write!(f, "signed by Apple: {}", escape_for_display(signing_id)),
+            Self::Signed { team_id, .. } if team_id.is_empty() => f.write_str("unsigned (no team id)"),
             Self::Signed { team_id, signing_id } => {
                 write!(f, "signed {} ({})", escape_for_display(signing_id), escape_for_display(team_id))
             }
@@ -111,7 +117,7 @@ mod tests {
             pid: 10,
             pid_version: 3,
             executable: PathBuf::from("/bin/bash"),
-            code_signature: CodeSignature::Signed { team_id: String::new(), signing_id: "com.apple.bash".into() },
+            code_signature: CodeSignature::Apple { signing_id: "com.apple.bash".into() },
             ancestors: vec![
                 ProcessSummary { pid: 9, name: "claude".into() },
                 ProcessSummary { pid: 8, name: "zsh".into() },

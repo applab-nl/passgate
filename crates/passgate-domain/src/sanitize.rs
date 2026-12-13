@@ -69,16 +69,21 @@ pub fn escape_name(s: &str) -> String {
     out
 }
 
-/// Truncates to at most `max` characters from the left, prefixing `…`, so
-/// the end of a path (the file name) stays visible.
-pub fn truncate_chars_left(s: &str, max: usize) -> String {
+/// Truncates to at most `max` characters by replacing the middle with `…`,
+/// so both the start (a path's root, a command's program) and the end (the
+/// file name, the last arguments) stay visible. A third of the budget goes
+/// to the start, the rest to the end.
+pub fn truncate_chars_middle(s: &str, max: usize) -> String {
     let n = s.chars().count();
     if n <= max {
         return s.to_owned();
     }
     let keep = max.saturating_sub(1);
-    let mut out = String::from("…");
-    out.extend(s.chars().skip(n - keep));
+    let head = keep / 3;
+    let tail = keep - head;
+    let mut out: String = s.chars().take(head).collect();
+    out.push('…');
+    out.extend(s.chars().skip(n - tail));
     out
 }
 
@@ -121,6 +126,15 @@ mod tests {
         assert_eq!(escape_name("Café 日本 (Work-2)"), "Café 日本 (Work-2)");
         assert_eq!(escape_name("x\" (Other)"), "x\\u{0022} (Other)");
         assert_eq!(escape_name("plain"), "plain");
+    }
+
+    #[test]
+    fn middle_truncation_keeps_both_ends() {
+        let p = format!("/tmp/{}/payload", "d".repeat(100));
+        let t = truncate_chars_middle(&p, 30);
+        assert_eq!(t.chars().count(), 30);
+        assert!(t.starts_with("/tmp/") && t.ends_with("/payload") && t.contains('…'), "{t}");
+        assert_eq!(truncate_chars_middle("short", 30), "short");
     }
 
     #[test]
