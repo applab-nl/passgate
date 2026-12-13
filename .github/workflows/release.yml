@@ -1,26 +1,59 @@
 name: Release
 
 # Builds, signs, notarizes and publishes Passgate on a version tag.
-# Required repository secrets (see HUMAN_TODO.md section 1):
-#   APPLE_TEAM_ID, DEVELOPER_ID_P12_BASE64, DEVELOPER_ID_P12_PASSWORD,
+#
+# Separation of duties:
+# - `build` runs all compilation (third-party build scripts) with NO secrets
+#   and a read-only token.
+# - `sign` imports signing material but runs no cargo/build code: only
+#   codesign, notarytool and our packaging shell scripts on the built artifact.
+# - `publish` holds the write token and only uploads the signed zip.
+#
+# Repository variable: APPLE_TEAM_ID (not secret).
+# Secrets (sign environment): DEVELOPER_ID_P12_BASE64, DEVELOPER_ID_P12_PASSWORD,
 #   PROVISIONING_PROFILE_BASE64, NOTARY_KEY_ID, NOTARY_ISSUER_ID, NOTARY_KEY_P8_BASE64
-# Releases are blocked until HUMAN_TODO section 6 (upstream licenses) is resolved.
+# Blocked until HUMAN_TODO section 6 (upstream licenses) is resolved.
 
 on:
   push:
     tags: ["v*"]
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  release:
+  build:
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@master
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          toolchain: "1.98.1"
+          persist-credentials: false
+      - name: Toolchain
+        run: rustup toolchain install 1.98.1 --profile minimal
+      - name: Build app (unsigned)
+        env:
+          TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+        run: |
+          sed -i '' "s/^TEAM_ID=.*/TEAM_ID=$TEAM_ID/" packaging/macos/config.env
+          packaging/macos/build-app.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: unsigned
+          path: target/dist/
+          retention-days: 1
+
+  sign:
+    needs: build
+    runs-on: macos-latest
+    environment: release-signing
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: unsigned
+          path: target/dist/
       - name: Import signing material
         env:
           P12: ${{ secrets.DEVELOPER_ID_P12_BASE64 }}
@@ -32,7 +65,7 @@ jobs:
         run: |
           KC="$RUNNER_TEMP/build.keychain-db"; KCPW="$(uuidgen)"
           security create-keychain -p "$KCPW" "$KC"
-          security set-keychain-settings -lut 3600 "$KC"
+          security set-keychain-settings -lut 900 "$KC"
           security unlock-keychain -p "$KCPW" "$KC"
           echo "$P12" | base64 --decode > "$RUNNER_TEMP/id.p12"
           security import "$RUNNER_TEMP/id.p12" -k "$KC" -P "$P12_PASSWORD" -T /usr/bin/codesign
@@ -42,21 +75,39 @@ jobs:
           echo "$KEY_P8" | base64 --decode > "$RUNNER_TEMP/notary.p8"
           xcrun notarytool store-credentials passgate-notary --key "$RUNNER_TEMP/notary.p8" --key-id "$KEY_ID" --issuer "$ISSUER"
           rm -f "$RUNNER_TEMP/id.p12" "$RUNNER_TEMP/notary.p8"
-      - name: Configure
+      - name: Sign and notarize (no build code runs here)
         env:
-          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
         run: |
           IDENTITY=$(security find-identity -v -p codesigning | sed -n 's/.*"\(Developer ID Application:.*\)"/\1/p' | head -1)
           sed -i '' "s/^TEAM_ID=.*/TEAM_ID=$TEAM_ID/" packaging/macos/config.env
           sed -i '' "s/^SIGNING_IDENTITY=.*/SIGNING_IDENTITY=\"$IDENTITY\"/" packaging/macos/config.env
-      - name: Build, sign, notarize
-        run: |
-          packaging/macos/build-app.sh
           packaging/macos/sign.sh
           packaging/macos/notarize.sh
-      - name: Publish
+      - name: Clean up signing material
+        if: always()
+        run: |
+          security delete-keychain "$RUNNER_TEMP/build.keychain-db" || true
+          rm -f packaging/macos/embedded.provisionprofile
+          security delete-generic-password -l "com.apple.gke.notary.tool" 2>/dev/null || true
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: signed
+          path: target/dist/Passgate-*.zip
+          retention-days: 1
+
+  publish:
+    needs: sign
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: signed
+      - name: Draft release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" target/dist/Passgate-*.zip --draft --generate-notes \
-            --title "Passgate $GITHUB_REF_NAME"
+          gh release create "$GITHUB_REF_NAME" Passgate-*.zip --repo "$GITHUB_REPOSITORY" --draft \
+            --generate-notes --title "Passgate $GITHUB_REF_NAME"

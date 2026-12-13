@@ -19,9 +19,4 @@ else
 fi
 render "$HERE/Info.plist" "$APP/Contents/Info.plist"
 render "$HERE/nl.architectancy.passgate.plist" "$APP/Contents/Resources/$BUNDLE_ID.plist"
-if [ -f "$HERE/embedded.provisionprofile" ]; then
-  cp "$HERE/embedded.provisionprofile" "$APP/Contents/embedded.provisionprofile"
-else
-  echo "WARNING: packaging/macos/embedded.provisionprofile missing; the keychain access group will not work (HUMAN_TODO.md)" >&2
-fi
 echo "Built $APP and $DIST/pgate ($VERSION)"

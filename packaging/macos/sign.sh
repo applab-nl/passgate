@@ -4,6 +4,8 @@ set -euo pipefail
 source "$(dirname "$0")/common.sh"
 require TEAM_ID
 require SIGNING_IDENTITY
+[ -f "$HERE/embedded.provisionprofile" ] || { echo "ERROR: packaging/macos/embedded.provisionprofile missing (HUMAN_TODO.md 1.4)" >&2; exit 1; }
+cp "$HERE/embedded.provisionprofile" "$APP/Contents/embedded.provisionprofile"
 ENT="$DIST/pgated.entitlements"
 render "$HERE/pgated.entitlements" "$ENT"
 codesign --force --options runtime --timestamp --identifier "$CLI_ID" --sign "$SIGNING_IDENTITY" "$DIST/pgate"
