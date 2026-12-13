@@ -1,9 +1,47 @@
 [package]
 name = "passgate-cli"
+description = "pgate: the thin, untrusted Passgate command-line client."
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
-publish = false
+repository.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "pgate"
+path = "src/main.rs"
+
+[features]
+default = []
+# INSECURE: accept any daemon of the same user (fake verifier). Never in release builds (D7).
+insecure-dev = ["dep:passgate-backend-fake"]
+
+[dependencies]
+passgate-domain.workspace = true
+passgate-proto.workspace = true
+passgate-backend-api.workspace = true
+passgate-backend-fake = { workspace = true, optional = true }
+anyhow.workspace = true
+clap.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio = { workspace = true, features = ["rt", "net", "time", "io-util", "macros"] }
+rpassword.workspace = true
+zeroize.workspace = true
+
+[dev-dependencies]
+passgate-daemon = { path = "../passgate-daemon" }
+tokio = { workspace = true, features = ["full"] }
+assert_cmd.workspace = true
+predicates.workspace = true
+tempfile.workspace = true
+passgate-testkit.workspace = true
+passgate-backend-fake.workspace = true
+
+[[test]]
+name = "cli"
+required-features = ["insecure-dev"]
 
 [lints]
 workspace = true

@@ -1,0 +1,10 @@
+---
+source: crates/passgate-daemon/tests/invariants.rs
+expression: "h.backend.prompts()[0]"
+---
+Give 2 secret(s) to command "terraform"
+• password of "Github" in vault "Test"
+• password of "AWS" in vault "Work"
+Requested by: /bin/bash (pid 100)
+Signature: unsigned
+Chain: bash <- claude <- zsh

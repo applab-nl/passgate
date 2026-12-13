@@ -1,1 +1,94 @@
-fn main() {}
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! `pgated` entry point: backend selection, socket setup, serve.
+
+use std::os::unix::fs::PermissionsExt;
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use anyhow::{Context, bail};
+use clap::Parser;
+use passgate_daemon::{Components, Daemon, clock::SystemClock, default_state_dir, store::ensure_private_dir};
+use passgate_domain::naming;
+use tokio::net::{UnixListener, UnixStream};
+use tracing::{info, warn};
+
+#[derive(Parser)]
+#[command(name = naming::DAEMON_BINARY, version, about = naming::TAGLINE)]
+struct Args {
+    /// State directory (default: ~/Library/Application Support/Passgate).
+    #[arg(long)]
+    state_dir: Option<PathBuf>,
+    /// Socket path (default: <state dir>/pgated.sock).
+    #[arg(long)]
+    socket: Option<PathBuf>,
+    /// INSECURE: serve an in-memory vault with test data (insecure-dev only).
+    #[cfg(feature = "insecure-dev")]
+    #[arg(long)]
+    fake_vault: bool,
+}
+
+#[cfg(feature = "insecure-dev")]
+fn components(args: &Args, state_dir: &std::path::Path) -> anyhow::Result<Components> {
+    use passgate_backend_api::KeyCell;
+    use passgate_backend_fake::{FakeBackend, FakePeerIdentifier};
+
+    eprintln!("WARNING: pgated built with `insecure-dev`: the FAKE backend protects NOTHING.");
+    eprintln!("WARNING: never use this build with real secrets.");
+    if !args.fake_vault {
+        bail!("insecure-dev builds only support --fake-vault for now");
+    }
+    let backend = Arc::new(FakeBackend::new(&state_dir.join("fake"))?);
+    let key_cell = KeyCell::new();
+    // The fake vault needs an enrolled key so approvals can unwrap it.
+    // Like a login would, it also stores the default policy under that key.
+    if !passgate_backend_api::KeyGuard::is_enrolled(&*backend) {
+        let key = passgate_backend_api::KeyGuard::enroll(&*backend)?;
+        passgate_daemon::policy_store::PolicyStore::new(state_dir).save(&key, &passgate_domain::Policy::default())?;
+    }
+    Ok(Components {
+        approval: backend.clone(),
+        keys: backend,
+        peers: Arc::new(FakePeerIdentifier::system()),
+        vault: Arc::new(passgate_testkit::FakeVault::seeded(key_cell.clone())),
+        key_cell,
+        clock: Arc::new(SystemClock::default()),
+    })
+}
+
+#[cfg(not(feature = "insecure-dev"))]
+fn components(_args: &Args, _state_dir: &std::path::Path) -> anyhow::Result<Components> {
+    bail!("no production backend is available for this platform in this build")
+}
+
+async fn bind(socket: &std::path::Path) -> anyhow::Result<UnixListener> {
+    if socket.exists() {
+        if UnixStream::connect(socket).await.is_ok() {
+            bail!("another pgated is already listening on {}", socket.display());
+        }
+        std::fs::remove_file(socket).context("removing stale socket")?;
+    }
+    let listener = UnixListener::bind(socket).with_context(|| format!("binding {}", socket.display()))?;
+    std::fs::set_permissions(socket, std::fs::Permissions::from_mode(0o600))?;
+    Ok(listener)
+}
+
+#[tokio::main]
+async fn main() -> anyhow::Result<()> {
+    tracing_subscriber::fmt()
+        .with_writer(std::io::stderr)
+        .with_env_filter(tracing_subscriber::EnvFilter::try_from_env("PASSGATE_LOG").unwrap_or_else(|_| "info".into()))
+        .init();
+    let args = Args::parse();
+    let state_dir = args.state_dir.clone().or_else(default_state_dir).context("cannot determine state directory")?;
+    ensure_private_dir(&state_dir)?;
+    let socket = args.socket.clone().unwrap_or_else(|| state_dir.join(naming::SOCKET_FILE_NAME));
+    let c = components(&args, &state_dir)?;
+    let daemon = Arc::new(Daemon::new(c, &state_dir, cfg!(feature = "insecure-dev"))?);
+    let listener = bind(&socket).await?;
+    if cfg!(feature = "insecure-dev") {
+        warn!("INSECURE development daemon listening on {}", socket.display());
+    } else {
+        info!("listening on {}", socket.display());
+    }
+    daemon.serve(listener).await
+}

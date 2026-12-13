@@ -36,18 +36,24 @@ pub struct FakeBackend {
     dir: PathBuf,
     queue: Arc<Mutex<VecDeque<UserAction>>>,
     prompts: Arc<Mutex<Vec<String>>>,
+    delay: Arc<Mutex<std::time::Duration>>,
 }
 
 impl FakeBackend {
     /// A fake installation keeping its files in `dir` (created 0700).
     pub fn new(dir: &Path) -> std::io::Result<Self> {
         fs::create_dir_all(dir)?;
-        Ok(Self { dir: dir.to_owned(), queue: Arc::default(), prompts: Arc::default() })
+        Ok(Self { dir: dir.to_owned(), queue: Arc::default(), prompts: Arc::default(), delay: Arc::default() })
     }
 
     /// Queues the fake user's answer to a coming prompt.
     pub fn script(&self, action: UserAction) {
         self.queue.lock().expect("queue").push_back(action);
+    }
+
+    /// Makes the fake user take `d` to answer each prompt.
+    pub fn set_delay(&self, d: std::time::Duration) {
+        *self.delay.lock().expect("delay") = d;
     }
 
     /// Prompts shown so far.
@@ -72,6 +78,8 @@ impl FakeBackend {
             let _ = writeln!(f, "{text}\n---");
         }
         self.prompts.lock().expect("prompts").push(text);
+        let delay = *self.delay.lock().expect("delay");
+        std::thread::sleep(delay);
         match self.next_action() {
             UserAction::Approve => Ok(()),
             UserAction::Cancel => Err(ApprovalError::Cancelled),

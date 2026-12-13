@@ -10,7 +10,7 @@ use passgate_domain::refs::ItemRef;
 use passgate_proto::{FieldChange, FieldValue, ItemSummary, SecretValue, VaultInfo};
 use tokio::sync::Mutex;
 
-use crate::canary::*;
+use crate::canary::{AWS_SECRET, CUSTOM_TOKEN, GITHUB_PASSWORD, GITHUB_TOTP, NOTE_TEXT};
 
 #[derive(Clone)]
 struct StoredItem {
@@ -169,7 +169,7 @@ impl VaultPort for FakeVault {
 
     async fn create(&self, item: NewItemSpec) -> Result<String, VaultError> {
         let mut s = self.unlocked().await?;
-        if !s.vaults.iter().any(|v| *v == item.vault) {
+        if !s.vaults.contains(&item.vault) {
             return Err(VaultError::NotFound(format!("vault \"{}\"", item.vault)));
         }
         let id = format!("item-new-{}", s.next_id);
@@ -200,7 +200,7 @@ impl VaultPort for FakeVault {
         let i = find(&mut s.items, reference)?;
         for c in changes {
             if let Some(f) = i.fields.iter_mut().find(|f| f.0 == c.field) {
-                f.2 = c.value.expose().to_owned();
+                c.value.expose().clone_into(&mut f.2);
             } else {
                 i.fields.push((c.field, true, c.value.expose().to_owned()));
             }

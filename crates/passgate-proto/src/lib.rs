@@ -10,6 +10,7 @@
 
 pub mod codec;
 pub mod messages;
+pub mod paths;
 pub mod secret;
 
 pub use codec::{FrameError, decode, encode, read_frame, write_frame};

@@ -1,0 +1,130 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! In-process daemon on a real socket with the fake backend and FakeVault.
+#![allow(dead_code, clippy::unused_async, clippy::unused_async_trait_impl, clippy::doc_markdown)]
+
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use passgate_backend_api::{IdentifyError, KeyCell, KeyGuard};
+use passgate_backend_fake::{FakeBackend, FakePeerIdentifier, UserAction};
+use passgate_daemon::clock::ManualClock;
+use passgate_daemon::policy_store::PolicyStore;
+use passgate_daemon::{Components, Daemon};
+use passgate_domain::{CodeSignature, Policy, ProcessIdentity, ProcessSummary};
+use passgate_proto::{ClientMsg, DaemonMsg, ErrorCode, Request, Response, read_frame, write_frame};
+use passgate_testkit::FakeVault;
+use tokio::net::{UnixListener, UnixStream};
+
+pub fn identity(pid: u32) -> ProcessIdentity {
+    ProcessIdentity {
+        pid,
+        pid_version: 1,
+        executable: PathBuf::from("/bin/bash"),
+        code_signature: CodeSignature::Unsigned,
+        ancestors: vec![ProcessSummary { pid: 2, name: "claude".into() }, ProcessSummary { pid: 1, name: "zsh".into() }],
+    }
+}
+
+pub struct Harness {
+    pub dir: tempfile::TempDir,
+    pub socket: PathBuf,
+    pub backend: FakeBackend,
+    pub clock: ManualClock,
+    pub vault: Arc<FakeVault>,
+    pub daemon: Arc<Daemon>,
+    who: Arc<Mutex<Result<ProcessIdentity, IdentifyError>>>,
+}
+
+impl Harness {
+    pub async fn start() -> Self {
+        Self::start_with(Some(Policy::default())).await
+    }
+
+    /// `policy: None` leaves no policy file (simulates deletion).
+    pub async fn start_with(policy: Option<Policy>) -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        let backend = FakeBackend::new(&dir.path().join("fake")).unwrap();
+        let key = backend.enroll().unwrap();
+        if let Some(p) = policy {
+            PolicyStore::new(dir.path()).save(&key, &p).unwrap();
+        }
+        drop(key);
+        let who = Arc::new(Mutex::new(Ok(identity(100))));
+        let w = Arc::clone(&who);
+        let key_cell = KeyCell::new();
+        let vault = Arc::new(FakeVault::seeded(key_cell.clone()));
+        let clock = ManualClock::default();
+        let c = Components {
+            approval: Arc::new(backend.clone()),
+            keys: Arc::new(backend.clone()),
+            peers: Arc::new(FakePeerIdentifier::scripted(move |_| w.lock().unwrap().clone())),
+            vault: vault.clone(),
+            key_cell,
+            clock: Arc::new(clock.clone()),
+        };
+        let daemon = Arc::new(Daemon::new(c, dir.path(), true).unwrap());
+        let socket = dir.path().join("pgated.sock");
+        let listener = UnixListener::bind(&socket).unwrap();
+        tokio::spawn(Arc::clone(&daemon).serve(listener));
+        Self { dir, socket, backend, clock, vault, daemon, who }
+    }
+
+    pub fn state_dir(&self) -> &Path {
+        self.dir.path()
+    }
+
+    /// Next requests come from process `pid`.
+    pub fn as_pid(&self, pid: u32) {
+        *self.who.lock().unwrap() = Ok(identity(pid));
+    }
+
+    pub fn identify_fails(&self) {
+        *self.who.lock().unwrap() = Err(IdentifyError::ProcessGone);
+    }
+
+    pub fn user(&self, a: UserAction) {
+        self.backend.script(a);
+    }
+
+    pub fn prompts(&self) -> usize {
+        self.backend.prompts().len()
+    }
+
+    pub async fn advance(&self, d: Duration) {
+        self.clock.advance(d);
+        self.daemon.housekeeping().await;
+    }
+
+    /// Sends a request; returns the final response and the other messages.
+    pub async fn call_full(&self, req: Request) -> (Response, Vec<DaemonMsg>) {
+        let mut s = UnixStream::connect(&self.socket).await.unwrap();
+        write_frame(&mut s, &ClientMsg::Request(req)).await.unwrap();
+        let mut other = Vec::new();
+        loop {
+            match read_frame::<_, DaemonMsg>(&mut s).await.unwrap() {
+                DaemonMsg::Response(r) => return (r, other),
+                m => other.push(m),
+            }
+        }
+    }
+
+    pub async fn call(&self, req: Request) -> Response {
+        self.call_full(req).await.0
+    }
+}
+
+pub fn get(r: &str) -> Request {
+    Request::Get { reference: passgate_domain::ItemRef::parse(r).unwrap() }
+}
+
+pub fn value(r: &Response) -> &str {
+    match r {
+        Response::Value(v) => v.expose(),
+        other => panic!("expected a value, got {other:?}"),
+    }
+}
+
+pub fn is_denied(r: &Response) -> bool {
+    matches!(r, Response::Error { code: ErrorCode::Denied, .. })
+}

@@ -22,6 +22,11 @@ pub enum AuditOutcome {
         /// Why.
         reason: DenyReason,
     },
+    /// Stored state failed authentication (INV-10, INV-12).
+    Tampered {
+        /// What was tampered with.
+        what: String,
+    },
     /// Grants expired and the key was dropped.
     GrantsExpired {
         /// Number of grants that expired.
