@@ -28,6 +28,7 @@ Status per slice (HANDOVER section 10). "Verified" means covered by automated te
   - 16 backend tests (peer identification over a real socket, Apple binary signature, unsigned refusal, error mapping, file modes).
   - An unsigned production `pgated` refuses to start (INV-3).
   - A production `pgate` refuses a fake daemon with exit 5 (INV-8).
+- Verified with the signed, notarized build (2026-12-13): it is accepted as "Notarized Developer ID". The signed `pgate` reports the installed daemon as `verified`. The background agent is registered through SMAppService (ADR 0007): Login Items & Extensions and the "App Background Activity" notification both show "Passgate".
 - Unverified until signed and tested with a finger: Secure Enclave enrolment and unlock, the dialog text, and invalidation after fingerprint re-enrolment. See MANUAL_TESTS A and HUMAN_TODO 1.
 
 ## Slice 3: Real Proton read path — done (live E2E pending on the human)
