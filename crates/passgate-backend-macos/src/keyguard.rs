@@ -249,7 +249,7 @@ impl KeyGuard for MacBackend {
         if blob.len() != WRAPPED_LEN || blob[0] != 0x04 {
             return Err(KeyError::Corrupt);
         }
-        let text = prompt.render();
+        let text = crate::dialog_text(prompt);
         let ctx = fresh_context(&text);
         let key = self.load_key(&ctx, true)?;
         let c = ffi::sec();

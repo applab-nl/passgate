@@ -38,6 +38,7 @@ Status per slice (HANDOVER section 10). "Verified" means covered by automated te
 - Verified on the owner's Mac with the signed build (2026-12-13):
   - `pgate login` showed a Touch ID dialog with the daemon-built text (operation, requester `/bin/zsh` with its pid, Apple signature, parent chain), then completed the web login.
   - `pgate get pass://…/password` returned the value after Touch ID.
+- Also verified by the owner: grant reuse within the TTL (B6), a new terminal tab needs a new approval (C2), and three cancellations block the requester without a prompt (C3).
 - Pending: the rest of MANUAL_TESTS A and B–E.
 
 ## Slice 4: Grants, policy and audit — done

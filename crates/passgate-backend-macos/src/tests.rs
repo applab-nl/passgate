@@ -282,3 +282,15 @@ fn manual_enroll_unlock_cancel_destroy() {
     b.destroy().expect("destroy");
     assert_eq!(b.unlock(&prompt()).err(), Some(KeyError::NotEnrolled));
 }
+
+#[test]
+fn dialog_text_lowercases_only_an_ordinary_leading_word() {
+    use crate::lowercase_leading_word as f;
+    assert_eq!(f("Log in to Proton Pass\nRequested by: /bin/zsh"), "log in to Proton Pass\nRequested by: /bin/zsh");
+    assert_eq!(f("Read 2 items"), "read 2 items");
+    assert_eq!(f("AWS keys"), "AWS keys");
+    assert_eq!(f("already lower"), "already lower");
+    assert_eq!(f("X"), "X");
+    assert_eq!(f(""), "");
+    assert_eq!(f("Écrire"), "Écrire", "non-ASCII first letters are left alone");
+}

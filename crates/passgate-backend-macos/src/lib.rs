@@ -30,6 +30,30 @@ mod keyguard;
 mod peer;
 #[cfg(target_os = "macos")]
 mod service;
+
+/// The text shown in the Touch ID dialog: the daemon-built prompt, verbatim
+/// except for the first letter. macOS shows it after "Passgate is trying
+/// to …", so an ordinary capitalised first word ("Log in", "Read") is
+/// lowercased. Acronyms ("AWS") and everything after the first character
+/// are left untouched (INV-6: no content changes).
+#[cfg(target_os = "macos")]
+pub(crate) fn dialog_text(prompt: &passgate_domain::ApprovalPrompt) -> String {
+    lowercase_leading_word(&prompt.render())
+}
+
+#[cfg(target_os = "macos")]
+fn lowercase_leading_word(text: &str) -> String {
+    let mut chars = text.chars();
+    match (chars.next(), chars.next()) {
+        (Some(first), Some(second)) if first.is_ascii_uppercase() && !second.is_uppercase() => {
+            let mut out = String::with_capacity(text.len());
+            out.push(first.to_ascii_lowercase());
+            out.push_str(&text[first.len_utf8()..]);
+            out
+        }
+        _ => text.to_owned(),
+    }
+}
 #[cfg(all(test, target_os = "macos"))]
 mod tests;
 
