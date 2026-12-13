@@ -39,7 +39,7 @@ Covers slice 2: Touch ID approval, the Secure Enclave key guard, peer identifica
    Expected: no password fallback is offered (biometry only). If macOS shows the button anyway, using it does not approve.
 
 ### A3. Fingerprint re-enrolment invalidates the key (INV-2)
-1. Approve one request (A1 step 2), then restart the daemon so it forgets the in-memory key: `launchctl kickstart -k gui/$(id -u)/nl.architectancy.passgate`.
+1. Approve one request (A1 step 2), then restart the daemon so it forgets the in-memory key: `launchctl kickstart -k gui/$(id -u)/nl.applab.passgate`.
 2. In System Settings → Touch ID & Password, add a new fingerprint (or delete one and add it again).
 3. Run `pgate get pass://PassgateTest/Sample/password`.
    Expected: the request is denied with "key invalidated (biometry changed); run `pgate logout` and `pgate login`". No dialog, or a dialog that cannot succeed.
@@ -49,11 +49,11 @@ Covers slice 2: Touch ID approval, the Secure Enclave key guard, peer identifica
 ### A4. A re-signed daemon cannot use the key (INV-3)
 1. Copy the installed daemon and re-sign the copy ad hoc:
    `cp /Applications/Passgate.app/Contents/MacOS/pgated /tmp/pgated-resigned && codesign --force --sign - /tmp/pgated-resigned`
-2. Stop the real daemon (`launchctl bootout gui/$(id -u)/nl.architectancy.passgate`) and start the copy in a terminal: `/tmp/pgated-resigned`.
+2. Stop the real daemon (`launchctl bootout gui/$(id -u)/nl.applab.passgate`) and start the copy in a terminal: `/tmp/pgated-resigned`.
    Expected: it refuses to start, because `verify_own_signature` fails ("not the genuine Passgate daemon").
 3. If a debug build lets you skip the self-check, start it and run `pgate get …` with `PASSGATE_SOCKET` pointing to it.
    Expected: `pgate` refuses the daemon (A5). Unlocking also fails with a keychain error (missing entitlement or item not found), never with a key.
-4. Clean up: `rm /tmp/pgated-resigned`, then `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/nl.architectancy.passgate.plist`.
+4. Clean up: `rm /tmp/pgated-resigned`, then `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/nl.applab.passgate.plist`.
 
 ### A5. A fake socket is refused by pgate (INV-8)
 1. Start a fake listener: `python3 -c 'import socket,os; p="/tmp/fake-pgated.sock"; os.path.exists(p) and os.remove(p); s=socket.socket(socket.AF_UNIX); s.bind(p); s.listen(1); c,_=s.accept(); print("connected"); input()'`
@@ -83,7 +83,7 @@ Prerequisites: signed build installed (HUMAN_TODO 1), a **test** account or a de
 | B6 | Repeat B5 within 60 s | no prompt (grant) |
 | B7 | `pgate get pass://PassgateTest/Sample/totp` | a 6-digit code |
 | B8 | `pgate item view pass://PassgateTest/Sample` | fields shown, secrets masked; with `--reveal` values shown |
-| B9 | Kill pgated (`launchctl kickstart -k gui/$(id -u)/nl.architectancy.passgate`), repeat B5 | prompt again (key not persisted unwrapped) |
+| B9 | Kill pgated (`launchctl kickstart -k gui/$(id -u)/nl.applab.passgate`), repeat B5 | prompt again (key not persisted unwrapped) |
 | B10 | `pgate logout` | prompt; session revoked (check Proton account Security → Sessions); state dir has no `local.key.wrapped` or `proton/` |
 
 ## C. Grants, policy, audit (slice 4)

@@ -46,7 +46,7 @@ The model to emulate is 1Password's `op` CLI with biometric unlock, but stricter
 - Project name: **Passgate**. Tagline: "A Touch ID gated command-line client for Proton Pass. Unofficial, not affiliated with Proton AG."
 - CLI binary: **`pgate`**
 - Daemon binary: **`pgated`**
-- macOS app bundle containing the daemon: **`Passgate.app`**, bundle id `nl.architectancy.passgate` (placeholder; read the final value from `packaging/macos/config.env`, see section 9).
+- macOS app bundle containing the daemon: **`Passgate.app`**, bundle id `nl.applab.passgate` (placeholder; read the final value from `packaging/macos/config.env`, see section 9).
 - Crate prefix: `passgate-`.
 
 Why not "Proton Pass CLI" / `pp`: "Proton Pass CLI" is the name of Proton's own official product, and an unofficial project must not use it. `pp` is already taken on Unix by the Perl PAR Packager (packaged in Debian, Arch, openSUSE). Never use Proton's logo or brand styling. Refer to Proton only descriptively ("for Proton Pass").
@@ -252,13 +252,13 @@ Features (modules): `ipc`, `peer`, `approval`, `grants`, `vault`, `session`, `po
 ### 6.6 Approval and key protection on macOS (`passgate-backend-macos`)
 
 - **Key hierarchy**
-  1. A Secure Enclave P-256 private key, created once at first login, `kSecAttrTokenIDSecureEnclave`, `kSecAttrIsPermanent = true`, access control flags `privateKeyUsage | biometryCurrentSet`, stored with `kSecAttrAccessGroup = <TEAMID>.nl.architectancy.passgate` and `kSecUseDataProtectionKeychain = true`.
+  1. A Secure Enclave P-256 private key, created once at first login, `kSecAttrTokenIDSecureEnclave`, `kSecAttrIsPermanent = true`, access control flags `privateKeyUsage | biometryCurrentSet`, stored with `kSecAttrAccessGroup = <TEAMID>.nl.applab.passgate` and `kSecUseDataProtectionKeychain = true`.
   2. A random 256-bit **local key** (the key handed to `pass` via `LocalKeyProvider` and used for our own HKDF-derived subkeys). It is stored only in wrapped form: encrypted to the Secure Enclave public key with `SecKeyCreateEncryptedData` using `eciesEncryptionCofactorVariableIVX963SHA256AESGCM`, written to `~/Library/Application Support/Passgate/local.key.wrapped`.
   3. Unwrapping calls `SecKeyCreateDecryptedData`, which forces Touch ID. Pass an `LAContext` whose `localizedReason` is the daemon-generated prompt text (INV-5/6) via `kSecUseAuthenticationContext`, so the user sees what they approve. Set `touchIDAuthenticationAllowableReuseDuration = 0`.
 - **Approval for each request** is therefore physically a Secure Enclave decrypt: no Touch ID, no key, no data. When a grant is alive and the key is still in memory, requests matching the grant are served without a new prompt (by design D4).
 - **Approval when the key is already in memory but the request needs fresh approval:** still perform a fresh `LAContext.evaluateAccessControl` / Secure Enclave operation (for example decrypt the wrapped key again and compare) so a fresh approval is always a hardware-enforced biometric event, not just a UI dialog.
 - Fallback to device passcode: **not allowed** by default (`biometryCurrentSet` only). Document how a user without working Touch ID recovers (logout and login again).
-- **Peer verification for INV-8** (in `pgate`): get the daemon's audit token via `LOCAL_PEERTOKEN`, then `SecCodeCopyGuestWithAttributes` and `SecCodeCheckValidity` with requirement `anchor apple generic and certificate leaf[subject.OU] = "<TEAMID>" and identifier "nl.architectancy.passgate.daemon"`.
+- **Peer verification for INV-8** (in `pgate`): get the daemon's audit token via `LOCAL_PEERTOKEN`, then `SecCodeCopyGuestWithAttributes` and `SecCodeCheckValidity` with requirement `anchor apple generic and certificate leaf[subject.OU] = "<TEAMID>" and identifier "nl.applab.passgate.daemon"`.
 - Candidate crates (verify maintenance and API coverage, pick, record ADR): `security-framework` (SecKey, access control, Secure Enclave token), `objc2`, `objc2-foundation`, `objc2-local-authentication`, `objc2-security`, `libc` for `getsockopt`/`proc_pidinfo`. Keep all `unsafe` in this crate only, each block with a `// SAFETY:` comment.
 
 ### 6.7 Vault adapter (`passgate-proton`)
@@ -342,11 +342,11 @@ Write `docs/BACKENDS.md` for contributors. Content:
 
 Create `packaging/macos/` with:
 
-- `config.env` (committed, no secrets): `TEAM_ID=`, `BUNDLE_ID=nl.architectancy.passgate`, `DAEMON_ID=nl.architectancy.passgate.daemon`, `SIGNING_IDENTITY="Developer ID Application: ..."`, `NOTARY_PROFILE=passgate-notary`. Values left empty are filled in by the human (put the steps in `HUMAN_TODO.md`).
+- `config.env` (committed, no secrets): `TEAM_ID=`, `BUNDLE_ID=nl.applab.passgate`, `DAEMON_ID=nl.applab.passgate.daemon`, `SIGNING_IDENTITY="Developer ID Application: ..."`, `NOTARY_PROFILE=passgate-notary`. Values left empty are filled in by the human (put the steps in `HUMAN_TODO.md`).
 - `Info.plist` for `Passgate.app` (LSUIElement true, no Dock icon).
-- `pgated.entitlements`: hardened runtime defaults (no `get-task-allow`, no `disable-library-validation`, no `allow-dyld-environment-variables`), `keychain-access-groups` = `$(TEAM_ID).nl.architectancy.passgate`.
+- `pgated.entitlements`: hardened runtime defaults (no `get-task-allow`, no `disable-library-validation`, no `allow-dyld-environment-variables`), `keychain-access-groups` = `$(TEAM_ID).nl.applab.passgate`.
 - `embedded.provisionprofile` placeholder and instructions: a Developer ID provisioning profile that includes the keychain access group is required for the Secure Enclave key with an access group. Steps in `HUMAN_TODO.md`.
-- `nl.architectancy.passgate.plist` LaunchAgent.
+- `nl.applab.passgate.plist` LaunchAgent.
 - Scripts (bash, `set -euo pipefail`):
   - `build-app.sh`: cargo build `--release` for `aarch64-apple-darwin` (and `x86_64` if Touch ID Intel Macs matter; Apple silicon first), assemble the bundle.
   - `sign.sh`: `codesign --options runtime --timestamp --entitlements ... --sign "$SIGNING_IDENTITY"`; then `codesign --verify --strict --deep` and `spctl -a -vv`.
@@ -416,9 +416,9 @@ Create `packaging/macos/` with:
 ## 12. Things that need the human (copy into `HUMAN_TODO.md` when you reach them)
 
 1. Apple Team ID, and a "Developer ID Application" certificate in the login keychain.
-2. A Developer ID provisioning profile for `nl.architectancy.passgate` with the keychain access group (download from the Apple Developer portal; place at `packaging/macos/embedded.provisionprofile`, which is gitignored).
+2. A Developer ID provisioning profile for `nl.applab.passgate` with the keychain access group (download from the Apple Developer portal; place at `packaging/macos/embedded.provisionprofile`, which is gitignored).
 3. `xcrun notarytool store-credentials passgate-notary` with an app-specific password or API key.
-4. Decide the final bundle id prefix (default `nl.architectancy.passgate`).
+4. Decide the final bundle id prefix (default `nl.applab.passgate`).
 5. A Proton account for E2E testing. Strongly preferred: a separate test vault or account, not the main vault.
 6. Physical Touch ID steps in `docs/MANUAL_TESTS.md`.
 7. GitHub repository name and visibility (default: `passgate`, public, once slice 7 is done; private until then).

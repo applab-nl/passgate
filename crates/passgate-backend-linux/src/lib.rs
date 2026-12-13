@@ -21,7 +21,7 @@ mod skeleton {
 
     impl ApprovalBackend for LinuxBackend {
         fn confirm(&self, _prompt: &ApprovalPrompt) -> Result<(), ApprovalError> {
-            // TODO: polkit action `nl.architectancy.passgate.approve` with the
+            // TODO: polkit action `nl.applab.passgate.approve` with the
             // daemon-built message; the session agent authenticates via fprintd.
             Err(ApprovalError::Unavailable("Linux approval backend not implemented".into()))
         }

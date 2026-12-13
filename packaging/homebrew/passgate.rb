@@ -18,11 +18,11 @@ cask "passgate" do
   postflight do
     system_command "/bin/launchctl",
                    args: ["bootstrap", "gui/#{Process.uid}",
-                          "/Applications/Passgate.app/Contents/Resources/nl.architectancy.passgate.plist"],
+                          "/Applications/Passgate.app/Contents/Resources/nl.applab.passgate.plist"],
                    must_succeed: false
   end
 
-  uninstall launchctl: "nl.architectancy.passgate"
+  uninstall launchctl: "nl.applab.passgate"
 
   caveats <<~EOS
     Run `pgate login` to log in. Trust the Touch ID dialog, not the terminal.

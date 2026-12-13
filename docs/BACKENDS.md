@@ -17,7 +17,7 @@ Passgate keeps platform security behind compile-time traits in `passgate-backend
 ## Recommended Linux design (contributions welcome; skeleton in `crates/passgate-backend-linux`)
 - Run `pgated` as a dedicated system user (for example `passgate`) with state in a directory only that user can read. Processes of the human user then cannot read the daemon's files or memory.
 - Make the socket group-accessible. Identify clients with `SO_PEERCRED` plus a pidfd, and use the start time in `/proc/<pid>/stat` to protect against pid reuse.
-- Approve via polkit with a dedicated action (for example `nl.architectancy.passgate.approve`). The session's polkit agent shows the daemon-built message and authenticates with a fingerprint via fprintd (or a password, configurable).
+- Approve via polkit with a dedicated action (for example `nl.applab.passgate.approve`). The session's polkit agent shows the daemon-built message and authenticates with a fingerprint via fprintd (or a password, configurable).
 - Optional: seal the local key with the TPM (`systemd-creds` or `tss-esapi`) for protection at rest.
 - `pgate` verifies the daemon by checking that the socket peer uid is the `passgate` system user.
 - FIDO2 `hmac-secret` with user presence can be an additional factor, but the touch carries no context, so it must never be the only approval mechanism.

@@ -15,9 +15,9 @@ pub const DAEMON_BINARY: &str = "pgated";
 /// `external-pass-passgate`.
 pub const UPSTREAM_APP_NAME: &str = "passgate";
 /// Default bundle identifier (placeholder until the owner confirms it).
-pub const BUNDLE_ID: &str = "nl.architectancy.passgate";
+pub const BUNDLE_ID: &str = "nl.applab.passgate";
 /// Code-signing identifier of the daemon.
-pub const DAEMON_SIGNING_ID: &str = "nl.architectancy.passgate.daemon";
+pub const DAEMON_SIGNING_ID: &str = "nl.applab.passgate.daemon";
 /// Directory name below `~/Library/Application Support`.
 pub const STATE_DIR_NAME: &str = "Passgate";
 /// File name of the daemon socket inside the state directory.

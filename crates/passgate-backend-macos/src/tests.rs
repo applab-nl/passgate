@@ -33,7 +33,7 @@ fn me() -> (i32, u32) {
 /// tag, temporary state directory.
 fn test_backend(dir: &Path) -> MacBackend {
     let mut config = MacConfig::new("TESTTEAM00", dir);
-    config.key_tag = "nl.architectancy.passgate.test-key".into();
+    config.key_tag = "nl.applab.passgate.test-key".into();
     MacBackend::new(config)
 }
 
@@ -44,8 +44,8 @@ fn prompt() -> ApprovalPrompt {
 #[test]
 fn config_derives_names_from_bundle_id() {
     let c = MacConfig::new(TEAM, "/tmp/x");
-    assert_eq!(c.access_group, "ABCDE12345.nl.architectancy.passgate");
-    assert_eq!(c.key_tag, "nl.architectancy.passgate.se-key");
+    assert_eq!(c.access_group, "ABCDE12345.nl.applab.passgate");
+    assert_eq!(c.key_tag, "nl.applab.passgate.se-key");
     assert_eq!(c.team_id, TEAM);
     let b = MacBackend::new(c);
     assert_eq!(b.name(), "macos");
@@ -57,7 +57,7 @@ fn inv8_requirement_string() {
     assert_eq!(
         daemon_requirement(TEAM).unwrap(),
         "anchor apple generic and certificate leaf[subject.OU] = \"ABCDE12345\" and identifier \
-         \"nl.architectancy.passgate.daemon\""
+         \"nl.applab.passgate.daemon\""
     );
     assert_eq!(MacDaemonVerifier::new(TEAM).requirement(), daemon_requirement(TEAM).unwrap());
 }
@@ -273,7 +273,7 @@ fn manual_confirm_cancel_denies() {
 fn manual_enroll_unlock_cancel_destroy() {
     let dir = tempfile::tempdir().unwrap();
     let mut config = MacConfig::new(std::env::var("PASSGATE_TEAM_ID").expect("PASSGATE_TEAM_ID"), dir.path());
-    config.key_tag = "nl.architectancy.passgate.test-key".into();
+    config.key_tag = "nl.applab.passgate.test-key".into();
     let b = MacBackend::new(config);
     let k = b.enroll().expect("enroll");
     assert!(b.unlock(&prompt()).expect("approve (1)").ct_eq(&k));

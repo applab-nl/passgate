@@ -54,7 +54,7 @@ use passgate_domain::naming::BUNDLE_ID;
 pub struct MacConfig {
     /// Apple team identifier the daemon is signed with.
     pub team_id: String,
-    /// Keychain access group (`<TEAMID>.nl.architectancy.passgate`).
+    /// Keychain access group (`<TEAMID>.nl.applab.passgate`).
     pub access_group: String,
     /// Application tag of the Secure Enclave key.
     pub key_tag: String,

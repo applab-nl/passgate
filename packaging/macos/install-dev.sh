@@ -10,7 +10,7 @@ sudo ditto "$APP" /Applications/Passgate.app
 sudo install -m 0755 -o root -g wheel "$DIST/pgate" /usr/local/bin/pgate
 PLIST="$HOME/Library/LaunchAgents/$BUNDLE_ID.plist"
 mkdir -p "$HOME/Library/LaunchAgents"
-render "$HERE/nl.architectancy.passgate.plist" "$PLIST"
+render "$HERE/nl.applab.passgate.plist" "$PLIST"
 launchctl bootout "gui/$(id -u)/$BUNDLE_ID" 2>/dev/null || true
 launchctl bootstrap "gui/$(id -u)" "$PLIST"
 echo "Installed. Try: pgate status"
