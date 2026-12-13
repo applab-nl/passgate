@@ -1,0 +1,122 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Conformance suite every backend must pass (section 7.3, D6).
+//!
+//! A backend crate implements [`Harness`] and calls [`run_all`] (or the
+//! individual checks) from its tests. Checks that need a human (a real
+//! finger) are listed in `docs/MANUAL_TESTS.md`; a hardware backend's
+//! harness may script the user only where the platform allows it.
+
+use passgate_domain::ApprovalPrompt;
+
+use crate::approval::{ApprovalBackend, ApprovalError};
+use crate::key::{KeyError, KeyGuard};
+
+/// What the simulated user does at the next prompt.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UserAction {
+    /// Confirms with biometry.
+    Approve,
+    /// Presses cancel.
+    Cancel,
+    /// Does nothing until the backend times out.
+    Ignore,
+}
+
+/// Test harness for one backend.
+pub trait Harness {
+    /// Backend under test.
+    type Backend: ApprovalBackend + KeyGuard;
+    /// A fresh, independent installation (own hardware key, own state).
+    fn fresh(&self) -> Self::Backend;
+    /// Scripts the user's reaction to the next prompt.
+    fn script(&self, backend: &Self::Backend, action: UserAction);
+    /// Copies the wrapped key of `from` over the wrapped key of `to`.
+    fn transplant_wrapped_key(&self, from: &Self::Backend, to: &Self::Backend);
+    /// Prompts shown so far, rendered.
+    fn shown_prompts(&self, backend: &Self::Backend) -> Vec<String>;
+}
+
+fn prompt() -> ApprovalPrompt {
+    ApprovalPrompt { title: "Conformance check".into(), body_lines: vec!["Requested by: test".into()] }
+}
+
+/// INV-1: cancelling an approval denies.
+pub fn denies_when_user_cancels<H: Harness>(h: &H) {
+    let b = h.fresh();
+    h.script(&b, UserAction::Cancel);
+    assert_eq!(b.confirm(&prompt()), Err(ApprovalError::Cancelled));
+}
+
+/// INV-11: no answer denies.
+pub fn denies_on_timeout<H: Harness>(h: &H) {
+    let b = h.fresh();
+    h.script(&b, UserAction::Ignore);
+    assert_eq!(b.confirm(&prompt()), Err(ApprovalError::Timeout));
+}
+
+/// INV-6: the prompt is shown verbatim.
+pub fn shows_prompt_verbatim<H: Harness>(h: &H) {
+    let b = h.fresh();
+    h.script(&b, UserAction::Approve);
+    b.confirm(&prompt()).expect("approved");
+    assert_eq!(h.shown_prompts(&b), vec![prompt().render()]);
+}
+
+/// INV-2: the key cannot be obtained without approval, and is the
+/// enrolled key after approval.
+pub fn key_unusable_without_approval<H: Harness>(h: &H) {
+    let b = h.fresh();
+    assert!(!b.is_enrolled());
+    assert_eq!(b.unlock(&prompt()).err(), Some(KeyError::NotEnrolled));
+    let k = b.enroll().expect("enroll");
+    assert!(b.is_enrolled());
+    h.script(&b, UserAction::Cancel);
+    assert_eq!(b.unlock(&prompt()).err(), Some(KeyError::Cancelled));
+    h.script(&b, UserAction::Ignore);
+    assert_eq!(b.unlock(&prompt()).err(), Some(KeyError::Timeout));
+    h.script(&b, UserAction::Approve);
+    assert!(b.unlock(&prompt()).expect("unlock").ct_eq(&k));
+}
+
+/// INV-5: every unlock needs its own approval (no reuse window).
+pub fn every_unlock_needs_fresh_approval<H: Harness>(h: &H) {
+    let b = h.fresh();
+    b.enroll().expect("enroll");
+    h.script(&b, UserAction::Approve);
+    b.unlock(&prompt()).expect("first");
+    h.script(&b, UserAction::Cancel);
+    assert_eq!(b.unlock(&prompt()).err(), Some(KeyError::Cancelled));
+}
+
+/// INV-3: a wrapped key from another installation cannot be unwrapped.
+pub fn foreign_wrapped_key_is_rejected<H: Harness>(h: &H) {
+    let a = h.fresh();
+    let b = h.fresh();
+    a.enroll().expect("enroll a");
+    b.enroll().expect("enroll b");
+    h.transplant_wrapped_key(&a, &b);
+    h.script(&b, UserAction::Approve);
+    assert!(matches!(b.unlock(&prompt()).err(), Some(KeyError::Corrupt | KeyError::Backend(_))));
+}
+
+/// Destroy removes the key; re-enrolment produces a different key.
+pub fn destroy_and_reenroll<H: Harness>(h: &H) {
+    let b = h.fresh();
+    let k1 = b.enroll().expect("enroll");
+    b.destroy().expect("destroy");
+    assert!(!b.is_enrolled());
+    assert_eq!(b.unlock(&prompt()).err(), Some(KeyError::NotEnrolled));
+    let k2 = b.enroll().expect("re-enroll");
+    assert!(!k1.ct_eq(&k2));
+}
+
+/// Runs every automated check.
+pub fn run_all<H: Harness>(h: &H) {
+    denies_when_user_cancels(h);
+    denies_on_timeout(h);
+    shows_prompt_verbatim(h);
+    key_unusable_without_approval(h);
+    every_unlock_needs_fresh_approval(h);
+    foreign_wrapped_key_is_rejected(h);
+    destroy_and_reenroll(h);
+}

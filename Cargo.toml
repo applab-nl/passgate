@@ -57,6 +57,8 @@ rand = "0.8"
 hex = "0.4"
 sysinfo = { version = "0.37", default-features = false, features = ["system"] }
 libc = "0.2"
+rustix = { version = "1", features = ["process"] }
+rpassword = "7"
 
 proptest = "1"
 insta = "1"
