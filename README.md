@@ -87,7 +87,22 @@ pgate item list --vault Work                  # Touch ID
 pgate status                                  # no Touch ID; shows no item data
 ```
 
-All commands: `login`, `logout`, `status`, `vault list`, `item list|view|create|edit|delete`, `get`, `run`, `inject`, `policy show|set`, `audit tail`. Add `--json` for machine-readable output. Secret values are never accepted as arguments: `item create --password-stdin` and `item edit --set password=-` read them from stdin.
+All commands: `login`, `logout`, `status`, `vault list`, `item list|view|create|edit|delete`, `get`, `run`, `inject`, `policy show|set`, `audit tail`, `completions`. Add `--json` for machine-readable output. Secret values are never accepted as arguments: `item create --password-stdin` and `item edit --set password=-` read them from stdin.
+
+### Shell completion
+
+`pgate completions <shell>` prints a completion script for `bash`, `zsh`, `fish`, `elvish` or `powershell`. It completes commands, flags and file paths. It never completes vault or item names, because listing them needs Touch ID.
+
+```sh
+# zsh: any directory on $fpath; run `compinit` after adding it
+pgate completions zsh > ~/.zsh/completions/_pgate
+# bash (needs bash-completion)
+pgate completions bash > ~/.local/share/bash-completion/completions/pgate
+# fish
+pgate completions fish > ~/.config/fish/completions/pgate.fish
+```
+
+Generate the script again after upgrading Passgate to pick up new commands.
 
 ### Exit codes
 
