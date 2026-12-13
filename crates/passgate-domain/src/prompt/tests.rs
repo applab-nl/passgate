@@ -65,7 +65,29 @@ fn many_items_are_summarised() {
     assert!(p.render().chars().count() <= MAX_PROMPT_CHARS);
 }
 
+#[test]
+fn vault_and_title_are_escaped() {
+    let op = Operation::Create { vault: "W\u{202E}x".into(), kind: ItemKind::Login, title: "a\nb".into() };
+    let p = prompt_for(&request(1, identity(1), op)).render();
+    assert!(!p.contains('\u{202E}'));
+    assert_eq!(p.lines().count(), 4);
+    let p = prompt_for(&request(1, identity(1), Operation::ListItems { vault: Some("v\u{2028}".into()) })).render();
+    assert!(p.contains("\\u{2028}"));
+}
+
 proptest! {
+    #[test]
+    fn prop_more_marker_count_is_exact(n in 1usize..60, len in 1usize..200) {
+        let item = "y".repeat(len);
+        let refs: Vec<String> = (0..n).map(|i| format!("pass://V/{item}{i}/f")).collect();
+        let refs: Vec<&str> = refs.iter().map(String::as_str).collect();
+        let p = prompt_for(&request(1, identity(3), read(&refs)));
+        let shown = p.body_lines.iter().filter(|l| l.starts_with('•')).count();
+        let hidden = p.body_lines.iter().find_map(|l| l.strip_prefix("… and ").and_then(|r| r.strip_suffix(" more")).map(|x| x.parse::<usize>().unwrap())).unwrap_or(0);
+        prop_assert_eq!(shown + hidden, n);
+        prop_assert!(p.render().chars().count() <= MAX_PROMPT_CHARS);
+    }
+
     #[test]
     fn prop_prompt_is_deterministic_bounded_and_complete(op in arb_operation(), who in arb_identity()) {
         let req = request(1, who.clone(), op.clone());

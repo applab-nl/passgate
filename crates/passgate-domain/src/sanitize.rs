@@ -20,6 +20,16 @@ pub fn is_deceptive(c: char) -> bool {
             | '\u{FEFF}'              // BOM / zero width no-break space
             | '\u{061C}'              // Arabic letter mark
             | '\u{00AD}'              // soft hyphen
+            | '\u{034F}'              // combining grapheme joiner
+            | '\u{115F}' | '\u{1160}' | '\u{3164}' | '\u{FFA0}' // Hangul fillers (blank)
+            | '\u{17B4}' | '\u{17B5}' // Khmer invisible vowels
+            | '\u{180B}'..='\u{180F}' // Mongolian selectors and vowel separator
+            | '\u{2028}' | '\u{2029}' // line and paragraph separator
+            | '\u{206A}'..='\u{206F}' // deprecated format characters
+            | '\u{FFF9}'..='\u{FFFB}' // interlinear annotation
+            | '\u{E000}'..='\u{F8FF}' // private use
+            | '\u{E0000}'..='\u{E007F}' // tag characters
+            | '\u{F0000}'..='\u{10FFFF}' // supplementary private use
         )
 }
 
@@ -50,6 +60,14 @@ pub fn truncate_chars(s: &str, max: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rejects_separators_and_fillers() {
+        for c in ['\u{2028}', '\u{2029}', '\u{3164}', '\u{180E}', '\u{E0041}', '\u{E000}'] {
+            assert!(is_deceptive(c), "{c:?}");
+        }
+        assert!(!is_deceptive('é') && !is_deceptive(' ') && !is_deceptive('日'));
+    }
 
     #[test]
     fn escapes_bidi_and_controls() {

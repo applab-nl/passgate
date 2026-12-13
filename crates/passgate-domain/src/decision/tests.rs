@@ -132,6 +132,21 @@ fn grant_set_bookkeeping() {
 }
 
 #[test]
+fn inv4_grant_not_reused_across_read_run_inject() {
+    let policy = Policy::default();
+    let mut grants = GrantSet::new();
+    let t = BTreeSet::from([r("pass://a/b/c")]);
+    approve(&request(1, identity(10), Operation::Read { targets: t.clone() }), &policy, &mut grants);
+    approve(&request(2, identity(10), Operation::Run { targets: t.clone(), command: "npm".into() }), &policy, &mut grants);
+    let run_other = request(3, identity(10), Operation::Run { targets: t.clone(), command: "curl".into() });
+    let inject = request(4, identity(10), Operation::Inject { targets: t.clone(), output: "x".into() });
+    let run_same = request(5, identity(10), Operation::Run { targets: t, command: "npm".into() });
+    assert!(matches!(evaluate(&run_other, &grants, &policy, T0), Decision::NeedsApproval { .. }));
+    assert!(matches!(evaluate(&inject, &grants, &policy, T0), Decision::NeedsApproval { .. }));
+    assert!(matches!(evaluate(&run_same, &grants, &policy, T0), Decision::Allow { .. }));
+}
+
+#[test]
 fn list_grants_are_exact() {
     let policy = Policy::default();
     let mut grants = GrantSet::new();
@@ -184,7 +199,7 @@ proptest! {
         if let Decision::Allow { via } = evaluate(&probe_req, &grants, &policy, now) {
             prop_assert_eq!(via, AllowVia::Grant(id));
             prop_assert_eq!(asker.requester_key(), granted_to.requester_key());
-            prop_assert_eq!(probe.kind(), op.kind());
+            prop_assert_eq!(probe.grant_class(), op.grant_class());
             prop_assert!(now < T0.plus(policy.grant_ttl()));
             let granted = op.scopes();
             prop_assert!(probe.scopes().iter().all(|s| granted.iter().any(|g| g.covers(s))));

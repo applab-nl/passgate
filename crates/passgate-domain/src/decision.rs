@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::grants::{Grant, GrantId, GrantSet};
 use crate::operation::{AccessRequest, Operation, OperationKind, RequestId};
+
 use crate::policy::Policy;
 use crate::prompt::{ApprovalPrompt, prompt_for};
 use crate::time::Timestamp;
@@ -76,8 +77,9 @@ pub fn evaluate(req: &AccessRequest, grants: &GrantSet, policy: &Policy, now: Ti
         }
         _ => {}
     }
-    let kind = req.operation.kind();
-    if let Some(g) = grants.find(&req.requester.requester_key(), kind, &req.operation.scopes(), now) {
+    if let Some(class) = req.operation.grant_class()
+        && let Some(g) = grants.find(&req.requester.requester_key(), &class, &req.operation.scopes(), now)
+    {
         return Decision::Allow { via: AllowVia::Grant(g.id) };
     }
     Decision::NeedsApproval { prompt: prompt_for(req) }
@@ -115,8 +117,8 @@ pub fn grant_after_approval(req: &AccessRequest, ticket: ApprovalTicket, policy:
     if ticket.request != req.id {
         return None;
     }
-    let kind = req.operation.kind();
-    if !matches!(kind, OperationKind::List | OperationKind::Read) || policy.grant_ttl().is_zero() {
+    let class = req.operation.grant_class()?;
+    if policy.grant_ttl().is_zero() {
         return None;
     }
     let scopes = req.operation.scopes();
@@ -127,7 +129,7 @@ pub fn grant_after_approval(req: &AccessRequest, ticket: ApprovalTicket, policy:
         id: GrantId(0),
         requester: req.requester.requester_key(),
         scopes,
-        kind,
+        class,
         expires_at: now.plus(policy.grant_ttl()),
     })
 }

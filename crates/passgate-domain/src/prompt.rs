@@ -53,11 +53,26 @@ fn describe_ref(r: &ItemRef) -> String {
     }
 }
 
-fn item_lines<'a>(refs: impl ExactSizeIterator<Item = &'a ItemRef>) -> Vec<String> {
+/// Item lines that fit in `budget` characters (newlines included). The
+/// "… and N more" marker always states exactly how many were left out.
+fn item_lines<'a>(refs: impl ExactSizeIterator<Item = &'a ItemRef>, budget: usize) -> Vec<String> {
+    const MARKER_RESERVE: usize = 24; // "\n… and 99999 more" fits
     let total = refs.len();
-    let mut out: Vec<String> = refs.take(MAX_ITEM_LINES).map(|r| line(&describe_ref(r))).collect();
-    if total > MAX_ITEM_LINES {
-        out.push(format!("… and {} more", total - MAX_ITEM_LINES));
+    let mut out = Vec::new();
+    let mut used = 0;
+    for r in refs.take(MAX_ITEM_LINES) {
+        let l = line(&describe_ref(r));
+        let cost = l.chars().count() + 1;
+        let remaining_after = total - out.len() - 1;
+        let reserve = if remaining_after > 0 { MARKER_RESERVE } else { 0 };
+        if used + cost + reserve > budget {
+            break;
+        }
+        used += cost;
+        out.push(l);
+    }
+    if out.len() < total {
+        out.push(format!("… and {} more", total - out.len()));
     }
     out
 }
@@ -65,7 +80,7 @@ fn item_lines<'a>(refs: impl ExactSizeIterator<Item = &'a ItemRef>) -> Vec<Strin
 fn title_for(op: &Operation) -> String {
     let t = match op {
         Operation::ListVaults => "List your Proton Pass vaults".to_owned(),
-        Operation::ListItems { vault: Some(v) } => format!("List items in vault \"{v}\""),
+        Operation::ListItems { vault: Some(v) } => format!("List items in vault \"{}\"", escape_for_display(v)),
         Operation::ListItems { vault: None } => "List items in all vaults".to_owned(),
         Operation::Read { targets } => format!("Read {} secret value(s)", targets.len()),
         Operation::Run { targets, command } => {
@@ -75,7 +90,7 @@ fn title_for(op: &Operation) -> String {
             format!("Write {} secret(s) into file \"{}\"", targets.len(), escape_for_display(output))
         }
         Operation::Create { vault, kind, title } => {
-            format!("Create {} item \"{}\" in vault \"{vault}\"", kind.as_str(), escape_for_display(title))
+            format!("Create {} item \"{}\" in vault \"{}\"", kind.as_str(), escape_for_display(title), escape_for_display(vault))
         }
         Operation::Edit { target, .. } => format!("Edit \"{}\" in vault \"{}\"", target.item(), target.vault()),
         Operation::Delete { target } => format!("Delete \"{}\" in vault \"{}\"", target.item(), target.vault()),
@@ -98,10 +113,18 @@ fn title_for(op: &Operation) -> String {
 /// its signing status, and the ancestor chain. Edits list changed field
 /// names, never values.
 pub fn prompt_for(req: &AccessRequest) -> ApprovalPrompt {
+    let who = &req.requester;
+    let title = title_for(&req.operation);
+    let tail = vec![
+        line(&format!("Requested by: {} (pid {})", escape_for_display(&who.executable.display().to_string()), who.pid)),
+        line(&format!("Signature: {}", who.code_signature)),
+        line(&format!("Chain: {}", who.chain())),
+    ];
+    let fixed: usize = title.chars().count() + tail.iter().map(|l| l.chars().count() + 1).sum::<usize>();
     let mut body = Vec::new();
     match &req.operation {
         Operation::Read { targets } | Operation::Run { targets, .. } | Operation::Inject { targets, .. } => {
-            body.extend(item_lines(targets.iter()));
+            body.extend(item_lines(targets.iter(), MAX_PROMPT_CHARS.saturating_sub(fixed)));
         }
         Operation::Edit { diff, .. } => {
             let mut s = String::from("Fields changed (values hidden): ");
@@ -111,23 +134,10 @@ pub fn prompt_for(req: &AccessRequest) -> ApprovalPrompt {
         }
         _ => {}
     }
-    let who = &req.requester;
-    body.push(line(&format!(
-        "Requested by: {} (pid {})",
-        escape_for_display(&who.executable.display().to_string()),
-        who.pid
-    )));
-    body.push(line(&format!("Signature: {}", who.code_signature)));
-    body.push(line(&format!("Chain: {}", who.chain())));
-
-    let mut prompt = ApprovalPrompt { title: title_for(&req.operation), body_lines: body };
-    // Global bound: lines are already capped, so only many item lines can
-    // exceed it; drop item lines (never title or the last three requester
-    // lines) until it fits.
-    while prompt.render().chars().count() > MAX_PROMPT_CHARS && prompt.body_lines.len() > 3 {
-        prompt.body_lines.remove(0);
-    }
-    prompt
+    body.extend(tail);
+    // Title and every line are capped at MAX_LINE_CHARS and item lines are
+    // budgeted, so the whole prompt stays within MAX_PROMPT_CHARS.
+    ApprovalPrompt { title, body_lines: body }
 }
 
 #[cfg(test)]

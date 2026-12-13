@@ -12,7 +12,7 @@ use std::collections::BTreeSet;
 use serde::{Deserialize, Serialize};
 
 use crate::identity::RequesterKey;
-use crate::operation::OperationKind;
+use crate::operation::GrantClass;
 use crate::refs::ItemRef;
 use crate::time::Timestamp;
 
@@ -56,21 +56,21 @@ pub struct Grant {
     pub requester: RequesterKey,
     /// What it covers.
     pub scopes: BTreeSet<Scope>,
-    /// `List` or `Read`; never `Write` or `Admin`.
-    pub kind: OperationKind,
+    /// What the approval was for; writes and admin have no class.
+    pub class: GrantClass,
     /// Expiry on the monotonic clock.
     pub expires_at: Timestamp,
 }
 
 impl Grant {
-    /// True when this grant serves a request by `requester` of `kind` for
-    /// every scope in `requested`, at time `now`.
+    /// True when this grant serves a request by `requester` of `class` for
+    /// every scope in `wanted`, at time `now`.
     ///
-    /// Never true for write or admin kinds, expired grants, other
-    /// requesters, other kinds, or an empty or larger set of scopes (INV-4).
-    pub fn matches(&self, requester: &RequesterKey, kind: OperationKind, wanted: &BTreeSet<Scope>, now: Timestamp) -> bool {
-        matches!(kind, OperationKind::List | OperationKind::Read)
-            && self.kind == kind
+    /// Never true for expired grants, other requesters, other classes, or an
+    /// empty or larger set of scopes (INV-4). Writes and admin operations
+    /// have no class and so cannot even ask.
+    pub fn matches(&self, requester: &RequesterKey, class: &GrantClass, wanted: &BTreeSet<Scope>, now: Timestamp) -> bool {
+        &self.class == class
             && now < self.expires_at
             && &self.requester == requester
             && !wanted.is_empty()
@@ -101,8 +101,8 @@ impl GrantSet {
     }
 
     /// The first grant matching the request, if any.
-    pub fn find(&self, requester: &RequesterKey, kind: OperationKind, scopes: &BTreeSet<Scope>, now: Timestamp) -> Option<&Grant> {
-        self.grants.iter().find(|g| g.matches(requester, kind, scopes, now))
+    pub fn find(&self, requester: &RequesterKey, class: &GrantClass, scopes: &BTreeSet<Scope>, now: Timestamp) -> Option<&Grant> {
+        self.grants.iter().find(|g| g.matches(requester, class, scopes, now))
     }
 
     /// Drops expired grants; returns how many were removed.

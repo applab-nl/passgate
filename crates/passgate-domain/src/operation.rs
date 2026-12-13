@@ -171,6 +171,35 @@ impl Operation {
     }
 }
 
+/// What exactly a grant was approved for. Grants only match requests of
+/// the same class: a `get` grant never serves `run`, a `run` grant never
+/// serves another command, an `inject` grant never another output file.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub enum GrantClass {
+    /// Listing vaults or items.
+    List,
+    /// `get` / `item view`.
+    Read,
+    /// `run` with this command.
+    Run(String),
+    /// `inject` into this output.
+    Inject(String),
+}
+
+impl Operation {
+    /// The grant class, or `None` for writes and admin operations, which can
+    /// never be covered by a grant (INV-4).
+    pub fn grant_class(&self) -> Option<GrantClass> {
+        match self {
+            Self::ListVaults | Self::ListItems { .. } => Some(GrantClass::List),
+            Self::Read { .. } => Some(GrantClass::Read),
+            Self::Run { command, .. } => Some(GrantClass::Run(command.clone())),
+            Self::Inject { output, .. } => Some(GrantClass::Inject(output.clone())),
+            _ => None,
+        }
+    }
+}
+
 /// A request as seen by the daemon after it identified the requester.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AccessRequest {

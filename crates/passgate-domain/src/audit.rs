@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::decision::{AllowVia, DenyReason};
 use crate::operation::{AccessRequest, Operation};
+use crate::sanitize::escape_for_display;
 use crate::time::Timestamp;
 
 /// What happened to a request.
@@ -52,11 +53,11 @@ pub fn describe_operation(op: &Operation) -> String {
         }
         Operation::Edit { target, diff } => vec![
             target.to_string(),
-            format!("fields: {}", diff.changed_fields.iter().cloned().collect::<Vec<_>>().join(",")),
+            format!("fields: {}", diff.changed_fields.iter().map(|f| escape_for_display(f)).collect::<Vec<_>>().join(",")),
         ],
         Operation::Delete { target } => vec![target.to_string()],
-        Operation::Create { vault, kind, title } => vec![format!("{} \"{title}\" in \"{vault}\"", kind.as_str())],
-        Operation::ListItems { vault: Some(v) } => vec![format!("vault \"{v}\"")],
+        Operation::Create { vault, kind, title } => vec![format!("{} \"{}\" in \"{}\"", kind.as_str(), escape_for_display(title), escape_for_display(vault))],
+        Operation::ListItems { vault: Some(v) } => vec![format!("vault \"{}\"", escape_for_display(v))],
         Operation::ChangePolicy { change } => vec![format!("{change:?}")],
         _ => Vec::new(),
     };
@@ -71,7 +72,7 @@ impl AuditEvent {
             request_id: Some(req.id.0),
             requester: Some(format!(
                 "{} (pid {}, {}) chain: {}",
-                req.requester.executable.display(),
+                escape_for_display(&req.requester.executable.display().to_string()),
                 req.requester.pid,
                 req.requester.code_signature,
                 req.requester.chain()
