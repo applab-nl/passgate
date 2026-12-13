@@ -47,6 +47,8 @@ It:
 
 Without this setup, `sign.sh` uses the login keychain. `notarize.sh` then uses a `notarytool` keychain profile, created with `xcrun notarytool store-credentials passgate-notary --key <p8> --key-id <KEYID> --issuer <issuer-id>`.
 
+To set up the same pgate-guarded signing in another project, see [PGATE_SIGNING.md](PGATE_SIGNING.md).
+
 ## 3. Build and install for development
 
 ```sh
