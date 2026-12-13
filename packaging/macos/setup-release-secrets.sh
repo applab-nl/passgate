@@ -31,14 +31,24 @@ fi
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 umask 077
 
-echo "1/3 Storing the signing keychain password in Proton Pass ($VAULT/$KC_ITEM). Approve with Touch ID."
-PW="$(openssl rand -base64 32)"
-printf '%s\n' "$PW" | pgate item create --vault "$VAULT" --type login --title "$KC_ITEM" --password-stdin
+REF="pass://$VAULT/$KC_ITEM/password"
+echo "1/3 Signing keychain password in Proton Pass ($REF). Approve with Touch ID."
+# Reuse the item if an earlier run created it; exit code 6 means not found.
+rc=0
+PW="$(pgate get "$REF")" || rc=$?
+if [ "$rc" -eq 6 ]; then
+  PW="$(openssl rand -hex 32)"
+  printf '%s\n' "$PW" | pgate item create --vault "$VAULT" --type login --title "$KC_ITEM" --password-stdin
+elif [ "$rc" -ne 0 ]; then
+  echo "ERROR: could not read $REF (pgate exit $rc)" >&2; exit 1
+fi
+case "$PW" in *'"'* | *'\'*) echo "ERROR: the keychain password must not contain quotes or backslashes" >&2; exit 1 ;; esac
 
 echo "2/3 Creating $KC"
-printf '%s\n%s\n' "$PW" "$PW" | security create-keychain "$KC" >/dev/null
+# `security -i` reads its commands from stdin, so the password is never in
+# argv and never asked for at the terminal.
+printf 'create-keychain -p "%s" "%s"\nunlock-keychain -p "%s" "%s"\n' "$PW" "$KC" "$PW" "$KC" | security -i
 security set-keychain-settings -l -u -t 300 "$KC"
-printf '%s' "$PW" | security unlock-keychain "$KC" >/dev/null
 # Keep it on the search list so codesign finds the intermediate certificates.
 # shellcheck disable=SC2046
 security list-keychains -d user -s $(security list-keychains -d user | tr -d '"') "$KC"
@@ -54,7 +64,7 @@ security find-identity -v -p codesigning "$KC" | sed -n 's/^ *[0-9]*) \([0-9A-F]
       security delete-identity -Z "$hash" "$KC" >/dev/null
     fi
   done
-printf '%s' "$PW" | security set-key-partition-list -S apple-tool:,apple:,codesign: -s "$KC" >/dev/null
+printf 'set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "%s" "%s"\n' "$PW" "$KC" | security -i >/dev/null
 unset PW
 security lock-keychain "$KC"
 

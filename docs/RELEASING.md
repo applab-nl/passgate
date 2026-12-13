@@ -43,7 +43,7 @@ It:
 - copies your Developer ID identity into the new keychain. macOS asks for your login password here, for the last time.
 - adds the `pass://` references to `config.local.env`.
 
-`sign.sh` then fetches the keychain password with `pgate get` and pipes it to `security unlock-keychain` on stdin. It signs, then locks the keychain again. `notarize.sh` runs `notarytool` under `pgate run`, with the key in a private temp file that is deleted afterwards. When signing from the new keychain works, you can delete the identity from your login keychain.
+`sign.sh` then fetches the keychain password with `pgate get` and hands it to `security -i` on stdin, so it is never in argv. It signs, then locks the keychain again. `notarize.sh` runs `notarytool` under `pgate run`, with the key in a private temp file that is deleted afterwards. When signing from the new keychain works, you can delete the identity from your login keychain.
 
 Without this setup, `sign.sh` uses the login keychain. `notarize.sh` then uses a `notarytool` keychain profile, created with `xcrun notarytool store-credentials passgate-notary --key <p8> --key-id <KEYID> --issuer <issuer-id>`.
 
