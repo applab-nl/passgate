@@ -66,6 +66,16 @@ packaging/macos/build-app.sh && packaging/macos/sign.sh && packaging/macos/insta
 
 For development without signing, `cargo nextest run --workspace --features passgate-daemon/insecure-dev,passgate-cli/insecure-dev` runs the test suite against a fake backend.
 
+### Uninstall
+
+Log out first. Logging out revokes the Proton session and deletes the Secure Enclave key, and it needs the daemon, so do it before removing anything:
+
+```sh
+pgate logout
+brew uninstall --cask --zap passgate      # Homebrew; --zap also deletes ~/Library/Application Support/Passgate
+packaging/macos/uninstall.sh              # manual or source installs: logs out, then removes everything
+```
+
 ## Quick start
 
 ```sh

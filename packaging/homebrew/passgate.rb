@@ -85,6 +85,9 @@ cask "passgate" do
     Run `pgate status`, then `pgate login`. If the daemon is not reachable,
     run: /Applications/Passgate.app/Contents/MacOS/pgated --register
 
+    To uninstall: `pgate logout` first (it deletes the hardware key), then
+    `brew uninstall --cask --zap passgate`.
+
     Trust the Touch ID dialog, not the terminal.
     Passgate is unofficial and not affiliated with Proton AG.
   EOS
