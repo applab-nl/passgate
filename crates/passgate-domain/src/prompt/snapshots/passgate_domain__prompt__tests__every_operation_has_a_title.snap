@@ -1,0 +1,76 @@
+---
+source: crates/passgate-domain/src/prompt/tests.rs
+expression: "rendered.join(\"\\n---\\n\")"
+---
+List your Proton Pass vaults
+Requested by: /bin/bash (pid 1)
+Signature: signed by Apple: com.apple.bash
+Chain: bash <- claude <- zsh <- Terminal
+---
+List items in vault "Work"
+Requested by: /bin/bash (pid 1)
+Signature: signed by Apple: com.apple.bash
+Chain: bash <- claude <- zsh <- Terminal
+---
+List items in all vaults
+Requested by: /bin/bash (pid 1)
+Signature: signed by Apple: com.apple.bash
+Chain: bash <- claude <- zsh <- Terminal
+---
+Give 1 secret(s) to command "npm"
+• c of "b" in vault "a"
+Requested by: /bin/bash (pid 1)
+Signature: signed by Apple: com.apple.bash
+Chain: bash <- claude <- zsh <- Terminal
+---
+Write 1 secret(s) into file ".env"
+• c of "b" in vault "a"
+Requested by: /bin/bash (pid 1)
+Signature: signed by Apple: com.apple.bash
+Chain: bash <- claude <- zsh <- Terminal
+---
+Create login item "New" in vault "Work"
+Requested by: /bin/bash (pid 1)
+Signature: signed by Apple: com.apple.bash
+Chain: bash <- claude <- zsh <- Terminal
+---
+Edit "b" in vault "a"
+Fields changed (values hidden): none
+Requested by: /bin/bash (pid 1)
+Signature: signed by Apple: com.apple.bash
+Chain: bash <- claude <- zsh <- Terminal
+---
+Delete "b" in vault "a"
+Requested by: /bin/bash (pid 1)
+Signature: signed by Apple: com.apple.bash
+Chain: bash <- claude <- zsh <- Terminal
+---
+Log in to Proton Pass
+Requested by: /bin/bash (pid 1)
+Signature: signed by Apple: com.apple.bash
+Chain: bash <- claude <- zsh <- Terminal
+---
+Log out of Proton Pass and wipe local data
+Requested by: /bin/bash (pid 1)
+Signature: signed by Apple: com.apple.bash
+Chain: bash <- claude <- zsh <- Terminal
+---
+Change grant lifetime to 30 seconds
+Requested by: /bin/bash (pid 1)
+Signature: signed by Apple: com.apple.bash
+Chain: bash <- claude <- zsh <- Terminal
+---
+Disable run and inject
+Requested by: /bin/bash (pid 1)
+Signature: signed by Apple: com.apple.bash
+Chain: bash <- claude <- zsh <- Terminal
+---
+Enable writes
+Requested by: /bin/bash (pid 1)
+Signature: signed by Apple: com.apple.bash
+Chain: bash <- claude <- zsh <- Terminal
+---
+Read the Passgate audit log
+Requested by: /bin/bash (pid 1)
+Signature: signed by Apple: com.apple.bash
+Chain: bash <- claude <- zsh <- Terminal

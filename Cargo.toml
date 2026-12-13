@@ -1,0 +1,75 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/passgate-domain",
+    "crates/passgate-proto",
+    "crates/passgate-backend-api",
+    "crates/passgate-backend-fake",
+    "crates/passgate-testkit",
+    "crates/passgate-daemon",
+    "crates/passgate-cli",
+    "spikes/upstream-spike",
+]
+# The spike and the Proton adapter pull in the heavy upstream stack; keep the
+# default build fast.
+default-members = [
+    "crates/passgate-domain",
+    "crates/passgate-proto",
+    "crates/passgate-backend-api",
+    "crates/passgate-backend-fake",
+    "crates/passgate-testkit",
+    "crates/passgate-daemon",
+    "crates/passgate-cli",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.98"
+license = "GPL-3.0-or-later"
+repository = "https://github.com/dviersel/passgate"
+publish = false
+
+[workspace.dependencies]
+passgate-domain = { path = "crates/passgate-domain" }
+passgate-proto = { path = "crates/passgate-proto" }
+passgate-backend-api = { path = "crates/passgate-backend-api" }
+passgate-backend-fake = { path = "crates/passgate-backend-fake" }
+passgate-testkit = { path = "crates/passgate-testkit" }
+
+anyhow = "1"
+thiserror = "2"
+serde = { version = "1", features = ["derive"] }
+ciborium = "0.2"
+secrecy = "0.10"
+zeroize = { version = "1", features = ["derive"] }
+tokio = { version = "1", features = ["full"] }
+async-trait = "0.1"
+clap = { version = "4", features = ["derive"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
+serde_json = "1"
+hmac = "0.12"
+sha2 = "0.10"
+hkdf = "0.12"
+aes-gcm = "0.10"
+rand = "0.8"
+hex = "0.4"
+sysinfo = { version = "0.37", default-features = false, features = ["system"] }
+libc = "0.2"
+
+proptest = "1"
+insta = "1"
+assert_cmd = "2"
+predicates = "3"
+tempfile = "3"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+
+[workspace.lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+module_name_repetitions = "allow"
+missing_errors_doc = "allow"
+must_use_candidate = "allow"

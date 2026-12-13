@@ -1,0 +1,66 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Character checks that keep approval prompts honest (INV-6).
+//!
+//! Control characters, bidirectional overrides and invisible characters can be
+//! used to make a prompt say something other than what it does. References
+//! containing them are rejected; untrusted display strings (process paths)
+//! are escaped.
+
+use std::fmt::Write as _;
+
+/// Returns true for characters that must never appear verbatim in a prompt.
+pub fn is_deceptive(c: char) -> bool {
+    c.is_control()
+        || matches!(
+            c,
+            '\u{200B}'..='\u{200F}'   // zero width, LRM, RLM
+            | '\u{202A}'..='\u{202E}' // bidi embeddings and overrides
+            | '\u{2060}'..='\u{2064}' // word joiner, invisible operators
+            | '\u{2066}'..='\u{2069}' // bidi isolates
+            | '\u{FEFF}'              // BOM / zero width no-break space
+            | '\u{061C}'              // Arabic letter mark
+            | '\u{00AD}'              // soft hyphen
+        )
+}
+
+/// Escapes deceptive characters as `\u{XXXX}` so they are visible.
+pub fn escape_for_display(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for c in s.chars() {
+        if is_deceptive(c) {
+            let _ = write!(out, "\\u{{{:04X}}}", u32::from(c));
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
+/// Truncates to at most `max` characters, appending `…` when shortened.
+pub fn truncate_chars(s: &str, max: usize) -> String {
+    if s.chars().count() <= max {
+        return s.to_owned();
+    }
+    let keep = max.saturating_sub(1);
+    let mut out: String = s.chars().take(keep).collect();
+    out.push('…');
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn escapes_bidi_and_controls() {
+        assert_eq!(escape_for_display("a\u{202E}b\nc"), "a\\u{202E}b\\u{000A}c");
+        assert_eq!(escape_for_display("plain/path"), "plain/path");
+    }
+
+    #[test]
+    fn truncates_with_marker() {
+        assert_eq!(truncate_chars("abcdef", 4), "abc…");
+        assert_eq!(truncate_chars("abc", 4), "abc");
+        assert_eq!(truncate_chars("abcd", 4), "abcd");
+    }
+}

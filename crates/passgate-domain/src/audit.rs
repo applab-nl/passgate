@@ -1,0 +1,83 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Audit events (INV-12). They describe decisions, never values.
+
+use serde::{Deserialize, Serialize};
+
+use crate::decision::{AllowVia, DenyReason};
+use crate::operation::{AccessRequest, Operation};
+use crate::time::Timestamp;
+
+/// What happened to a request.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub enum AuditOutcome {
+    /// Served after approval or from a grant.
+    Allowed {
+        /// How it was approved.
+        via: AllowVia,
+    },
+    /// Denied.
+    Denied {
+        /// Why.
+        reason: DenyReason,
+    },
+    /// Grants expired and the key was dropped.
+    GrantsExpired {
+        /// Number of grants that expired.
+        count: usize,
+    },
+}
+
+/// One audit record (before chaining).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AuditEvent {
+    /// Wall-clock time in Unix milliseconds.
+    pub at: Timestamp,
+    /// Request id, if the event belongs to a request.
+    pub request_id: Option<u64>,
+    /// Requester description: executable, pid and chain.
+    pub requester: Option<String>,
+    /// Operation summary (verb plus references; no values).
+    pub operation: Option<String>,
+    /// Outcome.
+    pub outcome: AuditOutcome,
+}
+
+/// Summary of an operation for the audit log: verb plus references.
+pub fn describe_operation(op: &Operation) -> String {
+    let scopes: Vec<String> = match op {
+        Operation::Read { targets } | Operation::Run { targets, .. } | Operation::Inject { targets, .. } => {
+            targets.iter().map(ToString::to_string).collect()
+        }
+        Operation::Edit { target, diff } => vec![
+            target.to_string(),
+            format!("fields: {}", diff.changed_fields.iter().cloned().collect::<Vec<_>>().join(",")),
+        ],
+        Operation::Delete { target } => vec![target.to_string()],
+        Operation::Create { vault, kind, title } => vec![format!("{} \"{title}\" in \"{vault}\"", kind.as_str())],
+        Operation::ListItems { vault: Some(v) } => vec![format!("vault \"{v}\"")],
+        Operation::ChangePolicy { change } => vec![format!("{change:?}")],
+        _ => Vec::new(),
+    };
+    if scopes.is_empty() { op.verb().to_owned() } else { format!("{} {}", op.verb(), scopes.join(" ")) }
+}
+
+impl AuditEvent {
+    /// Builds the event for a request decision.
+    pub fn for_request(req: &AccessRequest, outcome: AuditOutcome, at: Timestamp) -> Self {
+        Self {
+            at,
+            request_id: Some(req.id.0),
+            requester: Some(format!(
+                "{} (pid {}, {}) chain: {}",
+                req.requester.executable.display(),
+                req.requester.pid,
+                req.requester.code_signature,
+                req.requester.chain()
+            )),
+            operation: Some(describe_operation(&req.operation)),
+            outcome,
+        }
+    }
+}

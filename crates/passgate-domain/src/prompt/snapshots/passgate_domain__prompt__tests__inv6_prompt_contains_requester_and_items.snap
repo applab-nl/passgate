@@ -1,0 +1,10 @@
+---
+source: crates/passgate-domain/src/prompt/tests.rs
+expression: prompt_for(&req).render()
+---
+Read 2 secret value(s)
+• all fields of "AWS" in vault "Test"
+• password of "Github" in vault "Test"
+Requested by: /bin/bash (pid 42)
+Signature: signed by Apple: com.apple.bash
+Chain: bash <- claude <- zsh <- Terminal

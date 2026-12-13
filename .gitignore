@@ -1,0 +1,8 @@
+target/
+vendor-ref/
+packaging/macos/embedded.provisionprofile
+*.profraw
+.DS_Store
+fuzz/target/
+fuzz/corpus/
+fuzz/artifacts/

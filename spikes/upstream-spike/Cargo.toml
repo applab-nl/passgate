@@ -1,0 +1,12 @@
+[package]
+name = "upstream-spike"
+version = "0.0.0"
+edition = "2024"
+publish = false
+license = "GPL-3.0-or-later"
+
+[dependencies]
+pass = { git = "https://github.com/protonpass/pass-cli", tag = "2.8.1", features = ["tokio-runtime"] }
+pass-db = { git = "https://github.com/protonpass/pass-cli", tag = "2.8.1" }
+tokio = { version = "1", features = ["full"] }
+anyhow = "1"
