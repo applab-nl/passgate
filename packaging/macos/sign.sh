@@ -10,12 +10,15 @@ ENT="$DIST/pgated.entitlements"
 render "$HERE/pgated.entitlements" "$ENT"
 # With SIGNING_KEYCHAIN set, the Developer ID key lives in a dedicated keychain
 # that stays locked. Its password is in Proton Pass: pgate fetches it after
-# Touch ID and pipes it to `security` on stdin (never argv). Locked again on exit.
+# Touch ID and hands it to `security -i` on stdin (never argv, no terminal
+# prompt). Locked again on exit.
 KC=()
 if [ -n "${SIGNING_KEYCHAIN:-}" ]; then
   require SIGNING_KEYCHAIN_PASSWORD_REF
   trap 'security lock-keychain "$SIGNING_KEYCHAIN"' EXIT
-  pgate get "$SIGNING_KEYCHAIN_PASSWORD_REF" | security unlock-keychain "$SIGNING_KEYCHAIN" >/dev/null
+  PW="$(pgate get "$SIGNING_KEYCHAIN_PASSWORD_REF")"
+  printf 'unlock-keychain -p "%s" "%s"\n' "$PW" "$SIGNING_KEYCHAIN" | security -i
+  unset PW
   KC=(--keychain "$SIGNING_KEYCHAIN")
 fi
 codesign --force --options runtime --timestamp --identifier "$CLI_ID" --sign "$SIGNING_IDENTITY" ${KC[@]+"${KC[@]}"} "$DIST/pgate"

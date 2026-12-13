@@ -13,10 +13,11 @@ cp "$DIST/pgate" "$SUBMIT/pgate"
 ditto -c -k "$SUBMIT" "$DIST/Passgate-submit.zip"
 rm -rf "$SUBMIT"
 if [ -n "${NOTARY_KEY_REF:-}" ]; then
-  # App Store Connect API key from Proton Pass, via pgate (one Touch ID).
-  require NOTARY_KEY_ID
-  require NOTARY_ISSUER_ID
-  NOTARY_KEY_B64="$NOTARY_KEY_REF" NOTARY_KEY_ID="$NOTARY_KEY_ID" NOTARY_ISSUER_ID="$NOTARY_ISSUER_ID" \
+  # App Store Connect API key, Key ID and Issuer ID from Proton Pass: pgate
+  # run resolves the pass:// references after one Touch ID.
+  require NOTARY_KEY_ID_REF
+  require NOTARY_ISSUER_ID_REF
+  NOTARY_KEY="$NOTARY_KEY_REF" NOTARY_KEY_ID="$NOTARY_KEY_ID_REF" NOTARY_ISSUER_ID="$NOTARY_ISSUER_ID_REF" \
     pgate run -- "$HERE/notary-submit.sh" "$DIST/Passgate-submit.zip"
 else
   require NOTARY_PROFILE
