@@ -1,6 +1,6 @@
 # Manual tests
 
-Checks that need a person, a finger, or signing material, so they cannot run in CI. Record the date, macOS version, Mac model and result of every run in `docs/PROGRESS.md`.
+Checks that need a person, a finger, or signing material, so they cannot run in CI. Record the date, macOS version, Mac model and result of every run in the pull request or release notes that the run verifies.
 
 ## A. macOS backend
 
@@ -8,7 +8,7 @@ Covers slice 2: Touch ID approval, the Secure Enclave key guard, peer identifica
 
 ### Prerequisites
 - A Mac with Touch ID and at least one enrolled finger.
-- HUMAN_TODO section 1 is done: `TEAM_ID`, `SIGNING_IDENTITY` and the Developer ID provisioning profile are in place.
+- The signing setup in `docs/RELEASING.md` is done: `TEAM_ID`, `SIGNING_IDENTITY` and the Developer ID provisioning profile are in place.
 - Build, sign and install: `packaging/macos/build-app.sh && packaging/macos/sign.sh && packaging/macos/install-dev.sh`.
 - `pgate status` reports the daemon running with backend `macos`.
 
@@ -71,7 +71,7 @@ Covers slice 2: Touch ID approval, the Secure Enclave key guard, peer identifica
 
 ## B. Proton read path (slice 3)
 
-Prerequisites: signed build installed (HUMAN_TODO 1), a **test** account or a dedicated vault `PassgateTest` with a login item `Sample` (password field set, plus a TOTP URI if possible).
+Prerequisites: signed build installed (`docs/RELEASING.md`), a **test** account or a dedicated vault `PassgateTest` with a login item `Sample` (password field set, plus a TOTP URI if possible).
 
 | # | Step | Expected |
 |---|---|---|

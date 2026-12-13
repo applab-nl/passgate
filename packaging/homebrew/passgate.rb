@@ -1,13 +1,13 @@
-# Homebrew cask skeleton for a personal tap (e.g. dviersel/homebrew-tap).
+# Homebrew cask skeleton for a personal tap (applab-nl/homebrew-tap).
 # Fill in version and sha256 from notarize.sh output.
 cask "passgate" do
   version "0.1.0"
   sha256 :no_check # replace with the release zip's sha256
 
-  url "https://github.com/dviersel/passgate/releases/download/v#{version}/Passgate-#{version}.zip"
+  url "https://github.com/applab-nl/passgate/releases/download/v#{version}/Passgate-#{version}.zip"
   name "Passgate"
   desc "Touch ID gated command-line client for Proton Pass (unofficial)"
-  homepage "https://github.com/dviersel/passgate"
+  homepage "https://github.com/applab-nl/passgate"
 
   depends_on macos: ">= :ventura"
   depends_on arch: :arm64

@@ -32,13 +32,29 @@ agents / scripts / shells ──> pgate (thin, untrusted) ──unix socket, ver
 
 ## Install
 
-Signed, notarized builds will be published in GitHub Releases and a Homebrew cask. Until then, build from source on Apple silicon with your own Developer ID (see `HUMAN_TODO.md`):
+Requirements: macOS 13 (Ventura) or later on Apple silicon, Touch ID with at least one enrolled finger, and a Proton account with Proton Pass.
 
-```
+1. Download `Passgate-<version>.zip` from [GitHub Releases](https://github.com/applab-nl/passgate/releases) and check it against the `.sha256` file next to it.
+2. Unzip it and install both parts owned by root, so that a process running as you cannot replace them:
+   ```sh
+   sudo ditto Passgate.app /Applications/Passgate.app
+   sudo install -m 0755 -o root -g wheel pgate /usr/local/bin/pgate
+   /Applications/Passgate.app/Contents/MacOS/pgated --register   # starts the background daemon
+   pgate status                                                  # should report the daemon as verified
+   ```
+   macOS then lists Passgate under System Settings → General → Login Items & Extensions.
+
+Both binaries are signed with a Developer ID and notarized by Apple.
+
+### Build from source
+
+Passgate only works when it is signed, because the CLI and the daemon check each other's code signature. To build it yourself you need your own Apple Developer ID. See [docs/RELEASING.md](docs/RELEASING.md), then:
+
+```sh
 packaging/macos/build-app.sh && packaging/macos/sign.sh && packaging/macos/install-dev.sh
 ```
 
-`pgate` is installed to `/usr/local/bin`, which a normal user cannot write to, so an agent cannot replace it.
+For development without signing, `cargo nextest run --workspace --features passgate-daemon/insecure-dev,passgate-cli/insecure-dev` runs the test suite against a fake backend.
 
 ## Quick start
 
@@ -91,8 +107,17 @@ Protected against: any process running as you, including AI coding agents with f
 
 ## Status
 
-Work in progress. See `docs/PROGRESS.md`. macOS only. A Linux backend is possible: see `docs/BACKENDS.md`.
+Early release (0.1). macOS on Apple silicon only. A Linux backend is possible: see `docs/BACKENDS.md`. The manual hardware tests that are still open are listed in `docs/MANUAL_TESTS.md`.
+
+## Documentation
+
+- [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md): what Passgate protects against, and what it doesn't
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): the crates, the daemon and the trust boundaries
+- [docs/decisions/](docs/decisions/): architecture decision records
+- [docs/MIGRATION_FROM_PASS_CLI.md](docs/MIGRATION_FROM_PASS_CLI.md): moving from Proton's `pass-cli`
+- [docs/RELEASING.md](docs/RELEASING.md): signing, notarizing and releasing, and the known licence risk
+- [docs/MANUAL_TESTS.md](docs/MANUAL_TESTS.md): the hardware checks that CI cannot run
 
 ## License
 
-GPL-3.0-or-later (required by Proton's `pass` library, which Passgate builds on). Proton and Proton Pass are trademarks of Proton AG. This project is not affiliated with or endorsed by Proton AG.
+GPL-3.0-or-later (required by Proton's `pass` library, which Passgate builds on). Some of Proton's upstream crates declare no licence; see [docs/RELEASING.md](docs/RELEASING.md#known-release-risks). Proton and Proton Pass are trademarks of Proton AG. This project is not affiliated with or endorsed by Proton AG.

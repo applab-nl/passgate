@@ -34,7 +34,7 @@ jobs:
       - name: Clippy (fast crates, fake backend)
         run: cargo clippy --all-targets --features passgate-daemon/insecure-dev,passgate-cli/insecure-dev -- -D warnings
       - name: Clippy (Proton adapter and macOS backend)
-        run: cargo clippy --workspace --all-targets --exclude upstream-spike -- -D warnings
+        run: cargo clippy --workspace --all-targets -- -D warnings
       - name: Tests (fake backend)
         run: cargo nextest run --workspace --features passgate-daemon/insecure-dev,passgate-cli/insecure-dev
       - name: Coverage (domain, proto)

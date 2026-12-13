@@ -78,8 +78,8 @@ expression = "GPL-3.0-only"
 license-files = []
 
 # muon, muon-rest and proton-os-interface (Proton's registry) ship with NO
-# license metadata or file. Tolerated for building; distribution is blocked
-# on clarification (HUMAN_TODO 6).
+# license metadata or file. Binary releases ship with this accepted as a known
+# risk until Proton clarifies the license (docs/RELEASING.md).
 [[licenses.exceptions]]
 crate = "muon"
 allow = ["LicenseRef-proton-unspecified"]
