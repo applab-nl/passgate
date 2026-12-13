@@ -4,6 +4,12 @@
 <plist version="1.0">
 <dict>
     <key>Label</key><string>__BUNDLE_ID__</string>
+    <!-- Attributes the agent to Passgate.app in Login Items & Extensions
+         (otherwise macOS shows the signing certificate's name). -->
+    <key>AssociatedBundleIdentifiers</key>
+    <array>
+        <string>__BUNDLE_ID__</string>
+    </array>
     <key>ProgramArguments</key>
     <array>
         <string>/Applications/Passgate.app/Contents/MacOS/pgated</string>
