@@ -28,6 +28,8 @@ mod fsutil;
 mod keyguard;
 #[cfg(target_os = "macos")]
 mod peer;
+#[cfg(target_os = "macos")]
+mod service;
 #[cfg(all(test, target_os = "macos"))]
 mod tests;
 
@@ -37,6 +39,8 @@ pub use codesign::{MacDaemonVerifier, daemon_requirement, is_valid_team_id, veri
 pub use keyguard::WRAPPED_FILE;
 #[cfg(target_os = "macos")]
 pub use peer::MacPeerIdentifier;
+#[cfg(target_os = "macos")]
+pub use service::{AGENT_PLIST, AgentStatus, agent_status, register_agent, unregister_agent};
 
 #[cfg(target_os = "macos")]
 use std::path::PathBuf;

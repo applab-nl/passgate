@@ -1,22 +1,15 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<!-- LaunchAgent (ADR 0007): started at login, restarted if it exits. -->
+<!-- Background agent (ADR 0007). Shipped inside the signed bundle at
+     Contents/Library/LaunchAgents/ and registered by the app through
+     SMAppService (`pgated --register`), so macOS attributes it to
+     Passgate.app. Started at login and restarted if it exits. -->
 <plist version="1.0">
 <dict>
     <key>Label</key><string>__BUNDLE_ID__</string>
-    <!-- Attributes the agent to Passgate.app in Login Items & Extensions
-         (otherwise macOS shows the signing certificate's name). -->
-    <key>AssociatedBundleIdentifiers</key>
-    <array>
-        <string>__BUNDLE_ID__</string>
-    </array>
-    <key>ProgramArguments</key>
-    <array>
-        <string>/Applications/Passgate.app/Contents/MacOS/pgated</string>
-    </array>
+    <key>BundleProgram</key><string>Contents/MacOS/pgated</string>
     <key>RunAtLoad</key><true/>
     <key>KeepAlive</key><true/>
     <key>ProcessType</key><string>Interactive</string>
-    <key>StandardErrorPath</key><string>/tmp/passgate-pgated.log</string>
 </dict>
 </plist>

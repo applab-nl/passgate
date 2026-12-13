@@ -18,5 +18,6 @@ else
   cp "target/$first/release/pgate" "$DIST/pgate"
 fi
 render "$HERE/Info.plist" "$APP/Contents/Info.plist"
-render "$HERE/nl.applab.passgate.plist" "$APP/Contents/Resources/$BUNDLE_ID.plist"
+mkdir -p "$APP/Contents/Library/LaunchAgents"
+render "$HERE/nl.applab.passgate.plist" "$APP/Contents/Library/LaunchAgents/$BUNDLE_ID.plist"
 echo "Built $APP and $DIST/pgate ($VERSION)"

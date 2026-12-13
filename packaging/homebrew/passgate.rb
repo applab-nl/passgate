@@ -15,14 +15,19 @@ cask "passgate" do
   app "Passgate.app"
   binary "pgate"
 
+  # The background agent is registered by the app itself (SMAppService),
+  # so macOS attributes it to Passgate in Login Items & Extensions.
   postflight do
-    system_command "/bin/launchctl",
-                   args: ["bootstrap", "gui/#{Process.uid}",
-                          "/Applications/Passgate.app/Contents/Resources/nl.applab.passgate.plist"],
+    system_command "#{appdir}/Passgate.app/Contents/MacOS/pgated",
+                   args: ["--register"],
                    must_succeed: false
   end
 
-  uninstall launchctl: "nl.applab.passgate"
+  uninstall_preflight do
+    system_command "#{appdir}/Passgate.app/Contents/MacOS/pgated",
+                   args: ["--unregister"],
+                   must_succeed: false
+  end
 
   caveats <<~EOS
     Run `pgate login` to log in. Trust the Touch ID dialog, not the terminal.

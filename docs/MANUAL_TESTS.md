@@ -49,11 +49,11 @@ Covers slice 2: Touch ID approval, the Secure Enclave key guard, peer identifica
 ### A4. A re-signed daemon cannot use the key (INV-3)
 1. Copy the installed daemon and re-sign the copy ad hoc:
    `cp /Applications/Passgate.app/Contents/MacOS/pgated /tmp/pgated-resigned && codesign --force --sign - /tmp/pgated-resigned`
-2. Stop the real daemon (`launchctl bootout gui/$(id -u)/nl.applab.passgate`) and start the copy in a terminal: `/tmp/pgated-resigned`.
+2. Stop the real daemon (`/Applications/Passgate.app/Contents/MacOS/pgated --unregister`) and start the copy in a terminal: `/tmp/pgated-resigned`.
    Expected: it refuses to start, because `verify_own_signature` fails ("not the genuine Passgate daemon").
 3. If a debug build lets you skip the self-check, start it and run `pgate get …` with `PASSGATE_SOCKET` pointing to it.
    Expected: `pgate` refuses the daemon (A5). Unlocking also fails with a keychain error (missing entitlement or item not found), never with a key.
-4. Clean up: `rm /tmp/pgated-resigned`, then `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/nl.applab.passgate.plist`.
+4. Clean up: `rm /tmp/pgated-resigned`, then `/Applications/Passgate.app/Contents/MacOS/pgated --register`.
 
 ### A5. A fake socket is refused by pgate (INV-8)
 1. Start a fake listener: `python3 -c 'import socket,os; p="/tmp/fake-pgated.sock"; os.path.exists(p) and os.remove(p); s=socket.socket(socket.AF_UNIX); s.bind(p); s.listen(1); c,_=s.accept(); print("connected"); input()'`
