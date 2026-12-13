@@ -35,9 +35,18 @@ impl Daemon {
     pub(crate) async fn audit_event(&self, event: AuditEvent) {
         let mut st = self.state.lock().await;
         if st.pending_audit.len() >= MAX_PENDING_AUDIT {
-            // Keep the newest events; count what is dropped and record it.
-            st.pending_audit.remove(0);
+            // Evict the oldest low-value event (denials, expiry), never an
+            // Allowed or Tampered record; if none is evictable, drop the new
+            // event instead. Either way the loss is counted and logged as an
+            // EventsDropped record at the next flush.
             st.audit_dropped += 1;
+            if let Some(i) = st.pending_audit.iter().position(is_evictable) {
+                st.pending_audit.remove(i);
+            } else if is_evictable(&event) {
+                return;
+            } else {
+                st.pending_audit.remove(0);
+            }
         }
         st.pending_audit.push(event);
         drop(st);
@@ -274,6 +283,11 @@ impl Daemon {
 }
 
 #[allow(clippy::needless_pass_by_value)] // used with map_err
+/// Low-value audit events that may be evicted from a full buffer.
+fn is_evictable(e: &AuditEvent) -> bool {
+    matches!(e.outcome, AuditOutcome::Denied { .. } | AuditOutcome::GrantsExpired { .. })
+}
+
 /// One of the prompt slots (one on screen plus `MAX_QUEUED_APPROVALS`
 /// waiting); released on drop, including on cancellation.
 struct QueueSlot<'a>(&'a std::sync::atomic::AtomicUsize);
