@@ -13,9 +13,21 @@ Steps only the owner can do. Each has exact commands and says where the result g
    - developer.apple.com → Certificates, IDs & Profiles → Identifiers → **+** → App IDs → App, Bundle ID (explicit) `nl.applab.passgate`, then save.
    - Profiles → **+** → Distribution → **Developer ID**. Pick that App ID and your Developer ID certificate, then download it.
    - Save it as `packaging/macos/embedded.provisionprofile` (gitignored).
-5. **Notary credentials**:
-   `xcrun notarytool store-credentials passgate-notary --apple-id you@example.com --team-id TEAMID`
-   Use an app-specific password from appleid.apple.com, or `--key/--key-id/--issuer` for an App Store Connect API key. The profile name must match `NOTARY_PROFILE` in `config.env`.
+5. **Notary credentials** (App Store Connect API key; no password needed):
+   1. Go to https://appstoreconnect.apple.com/access/integrations/api, open **Team Keys** and click **+**. Name it `passgate-notary` and give it the **Developer** role.
+   2. Download the `.p8` file. Apple lets you download it **only once**. Keep it outside the repo, for example `~/.appstoreconnect/AuthKey_<KEYID>.p8` (`chmod 600` it).
+   3. Note the **Key ID** (in the key's row) and the **Issuer ID** (the UUID at the top of the page).
+   4. Store the credentials in your login keychain:
+      ```
+      xcrun notarytool store-credentials passgate-notary \
+        --key ~/.appstoreconnect/AuthKey_<KEYID>.p8 \
+        --key-id <KEYID> \
+        --issuer <ISSUER-UUID>
+      ```
+      The profile name must match `NOTARY_PROFILE` in `config.env` (default `passgate-notary`).
+   5. Check: `xcrun notarytool history --keychain-profile passgate-notary` prints an empty list, not an error.
+
+   The same Key ID, Issuer ID and `.p8` are the release workflow's `NOTARY_KEY_ID`, `NOTARY_ISSUER_ID` and `NOTARY_KEY_P8_BASE64` (`base64 -i AuthKey_<KEYID>.p8`) GitHub secrets.
 6. Build, sign, install:
    ```
    packaging/macos/build-app.sh && packaging/macos/sign.sh && packaging/macos/install-dev.sh
