@@ -13,14 +13,15 @@ mod exit;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use clap::{Parser, Subcommand};
+use clap::{CommandFactory as _, Parser, Subcommand, ValueHint};
+use clap_complete::Shell;
 use passgate_domain::naming;
 
 #[derive(Parser)]
 #[command(name = naming::CLI_BINARY, version, about = naming::TAGLINE)]
 struct Cli {
     /// Daemon socket (default: ~/Library/Application Support/Passgate/pgated.sock).
-    #[arg(long, env = "PASSGATE_SOCKET", global = true)]
+    #[arg(long, env = "PASSGATE_SOCKET", global = true, value_hint = ValueHint::FilePath)]
     socket: Option<PathBuf>,
     /// Machine-readable JSON output.
     #[arg(long, global = true)]
@@ -54,19 +55,19 @@ enum Command {
     /// Run a command with pass:// references in its environment resolved.
     Run {
         /// Env file with KEY=VALUE lines (values may be pass:// references).
-        #[arg(long)]
+        #[arg(long, value_hint = ValueHint::FilePath)]
         env_file: Option<PathBuf>,
         /// Command and arguments.
-        #[arg(trailing_var_arg = true, required = true)]
+        #[arg(trailing_var_arg = true, required = true, value_hint = ValueHint::CommandWithArguments)]
         command: Vec<String>,
     },
     /// Fill {{ pass://... }} placeholders in a template.
     Inject {
         /// Template file (default: stdin).
-        #[arg(short, long)]
+        #[arg(short, long, value_hint = ValueHint::FilePath)]
         input: Option<PathBuf>,
         /// Output file, created with mode 0600 (default: stdout).
-        #[arg(short, long)]
+        #[arg(short, long, value_hint = ValueHint::FilePath)]
         output: Option<PathBuf>,
         /// Overwrite an existing output file.
         #[arg(long)]
@@ -78,6 +79,14 @@ enum Command {
     /// Audit log commands.
     #[command(subcommand)]
     Audit(AuditCmd),
+    /// Print a shell completion script, e.g. `pgate completions zsh`.
+    ///
+    /// Completes commands and flags only, never vault or item names:
+    /// listing those needs Touch ID.
+    Completions {
+        /// Shell to generate the script for.
+        shell: Shell,
+    },
 }
 
 #[derive(Subcommand)]
@@ -172,6 +181,11 @@ fn main() -> ExitCode {
             return ExitCode::from(if e.use_stderr() { exit::USAGE } else { exit::OK });
         }
     };
+    // Needs no daemon: answer before setting up the runtime.
+    if let Command::Completions { shell } = cli.command {
+        clap_complete::generate(shell, &mut Cli::command(), naming::CLI_BINARY, &mut std::io::stdout());
+        return ExitCode::from(exit::OK);
+    }
     let rt = match tokio::runtime::Builder::new_current_thread().enable_all().build() {
         Ok(rt) => rt,
         Err(e) => {

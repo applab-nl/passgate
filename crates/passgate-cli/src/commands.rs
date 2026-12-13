@@ -229,6 +229,7 @@ pub async fn run(cli: Cli) -> Result<(), Failure> {
                 r => return Err(Failure::unexpected(&r)),
             }
         }
+        Command::Completions { .. } => unreachable!("handled in main before connecting"),
         Command::Audit(AuditCmd::Tail { n }) => match call(&socket, Request::AuditTail { n }).await? {
             Response::Audit(lines) => {
                 if j {

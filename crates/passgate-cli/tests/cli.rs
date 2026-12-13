@@ -110,6 +110,24 @@ fn grant_is_shared_by_calls_from_the_same_parent() {
 }
 
 #[test]
+fn completions_need_no_daemon() {
+    let dir = tempfile::tempdir().unwrap();
+    let pgate = || {
+        let mut c = Command::cargo_bin("pgate").unwrap();
+        c.env("PASSGATE_SOCKET", dir.path().join("missing.sock"));
+        c
+    };
+    for (shell, marker) in [("zsh", "#compdef pgate"), ("bash", "_pgate()"), ("fish", "complete -c pgate")] {
+        pgate()
+            .args(["completions", shell])
+            .assert()
+            .success()
+            .stdout(predicate::str::contains(marker).and(predicate::str::contains("inject")));
+    }
+    pgate().args(["completions", "nope"]).assert().code(2);
+}
+
+#[test]
 fn exit_codes() {
     let e = Env::start();
     e.user("approve");
