@@ -1,0 +1,4 @@
+# Same accepted advisories as deny.toml ([advisories] ignore), which gives
+# the reason for each. Keep the two lists in step.
+[advisories]
+ignore = ["RUSTSEC-2023-0071", "RUSTSEC-2025-0144", "RUSTSEC-2026-0387", "RUSTSEC-2026-0620"]
