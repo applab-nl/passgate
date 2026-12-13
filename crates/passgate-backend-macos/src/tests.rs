@@ -57,7 +57,7 @@ fn inv8_requirement_string() {
     assert_eq!(
         daemon_requirement(TEAM).unwrap(),
         "anchor apple generic and certificate leaf[subject.OU] = \"ABCDE12345\" and identifier \
-         \"nl.applab.passgate.daemon\""
+         \"nl.applab.passgate\""
     );
     assert_eq!(MacDaemonVerifier::new(TEAM).requirement(), daemon_requirement(TEAM).unwrap());
 }

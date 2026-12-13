@@ -8,7 +8,7 @@ Steps only the owner can do. Each has exact commands and says where the result g
 2. Make sure a **Developer ID Application** certificate is in your login keychain:
    `security find-identity -v -p codesigning | grep "Developer ID Application"`
    Copy the full quoted name into `SIGNING_IDENTITY="Developer ID Application: Your Name (TEAMID)"` in `config.env`.
-3. **Bundle id prefix:** `nl.applab.passgate` (confirmed). If it ever changes, update `BUNDLE_ID`/`DAEMON_ID`/`CLI_ID` in `config.env` **and** the constants in `crates/passgate-domain/src/naming.rs`.
+3. **Bundle id prefix:** `nl.applab.passgate` (confirmed). If it ever changes, update `BUNDLE_ID`/`CLI_ID` in `config.env` **and** the constants in `crates/passgate-domain/src/naming.rs`.
 4. **Developer ID provisioning profile** with the keychain access group. The Secure Enclave key lives in the data-protection keychain under `TEAMID.nl.applab.passgate`, and that needs a profile:
    - developer.apple.com → Certificates, IDs & Profiles → Identifiers → **+** → App IDs → App, Bundle ID (explicit) `nl.applab.passgate`, then save.
    - Profiles → **+** → Distribution → **Developer ID**. Pick that App ID and your Developer ID certificate, then download it.

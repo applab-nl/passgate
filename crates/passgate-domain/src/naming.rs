@@ -14,10 +14,12 @@ pub const DAEMON_BINARY: &str = "pgated";
 /// App name handed to the upstream `pass` crate; it identifies us as
 /// `external-pass-passgate`.
 pub const UPSTREAM_APP_NAME: &str = "passgate";
-/// Default bundle identifier (placeholder until the owner confirms it).
+/// Bundle identifier of `Passgate.app` (confirmed by the owner).
 pub const BUNDLE_ID: &str = "nl.applab.passgate";
-/// Code-signing identifier of the daemon.
-pub const DAEMON_SIGNING_ID: &str = "nl.applab.passgate.daemon";
+/// Code-signing identifier of the daemon. `pgated` is the app's main
+/// executable, which carries the bundle's signature, so it is the bundle id
+/// (ADR 0011).
+pub const DAEMON_SIGNING_ID: &str = BUNDLE_ID;
 /// Directory name below `~/Library/Application Support`.
 pub const STATE_DIR_NAME: &str = "Passgate";
 /// File name of the daemon socket inside the state directory.
