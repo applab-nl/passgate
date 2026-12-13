@@ -68,3 +68,50 @@ Covers slice 2: Touch ID approval, the Secure Enclave key guard, peer identifica
    Expected: denied ("requesting process is gone or changed"), with no dialog.
 2. Run `for i in 1 2 3; do pgate get pass://PassgateTest/Sample/password; done` in one shell.
    Expected: one dialog, and the next two requests are served from the grant (same requester pid, pidversion and executable).
+
+## B. Proton read path (slice 3)
+
+Prerequisites: signed build installed (HUMAN_TODO 1), a **test** account or a dedicated vault `PassgateTest` with a login item `Sample` (password field set, plus a TOTP URI if possible).
+
+| # | Step | Expected |
+|---|---|---|
+| B1 | `pgate status` | "not logged in", no Touch ID |
+| B2 | `pgate login` | Touch ID prompt "log in to Proton Pass", then a URL is printed and the browser opens; after approving in the browser: "logged in". `~/Library/Application Support/Passgate/` has `local.key.wrapped`, `proton/session.bin` (binary, no readable tokens: `strings proton/session.bin \| grep -i token` finds nothing) |
+| B3 | `pgate vault list` | Touch ID prompt naming `pgate`'s parent (your shell) and "list vaults"; lists vault names |
+| B4 | `pgate item list --vault PassgateTest` | prompt, then the item titles |
+| B5 | `pgate get pass://PassgateTest/Sample/password` | prompt naming the item and field; value printed without newline |
+| B6 | Repeat B5 within 60 s | no prompt (grant) |
+| B7 | `pgate get pass://PassgateTest/Sample/totp` | a 6-digit code |
+| B8 | `pgate item view pass://PassgateTest/Sample` | fields shown, secrets masked; with `--reveal` values shown |
+| B9 | Kill pgated (`launchctl kickstart -k gui/$(id -u)/nl.architectancy.passgate`), repeat B5 | prompt again (key not persisted unwrapped) |
+| B10 | `pgate logout` | prompt; session revoked (check Proton account Security → Sessions); state dir has no `local.key.wrapped` or `proton/` |
+
+## C. Grants, policy, audit (slice 4)
+
+| # | Step | Expected |
+|---|---|---|
+| C1 | `for i in 1 2 3; do pgate get pass://PassgateTest/Sample/password; pgate get pass://PassgateTest/Sample/username; done` | exactly two Touch ID prompts |
+| C2 | In a new terminal tab, repeat one `get` | new prompt (different requester) |
+| C3 | Cancel 3 prompts within a minute from one shell | 4th request is denied without a prompt (exit 3, "too many cancelled prompts") for 60 s |
+| C4 | `pgate policy set grant-ttl 0`, then C1 | prompt for every read |
+| C5 | Edit `policy.json` by hand (e.g. change ttl), run a `get` | after Touch ID: policy reported tampered, strictest policy in effect; `pgate audit tail` shows a Tampered record |
+| C6 | `pgate audit tail -n 20` | records for every step above, no secret values; delete the last line of `audit.log`, run any approved command, then `audit tail` begins with `WARNING:` |
+
+## D. run, inject, writes (slices 5 and 6)
+
+| # | Step | Expected |
+|---|---|---|
+| D1 | `PW=pass://PassgateTest/Sample/password pgate run -- sh -c 'test -n "$PW" && echo ok'` | one prompt listing the reference and the command; prints `ok` |
+| D2 | `echo 'pw: {{ pass://PassgateTest/Sample/password }}' > /tmp/t.tpl; pgate inject -i /tmp/t.tpl -o /tmp/out.yml` | one prompt; `/tmp/out.yml` mode `-rw-------`; re-running without `--force` fails |
+| D3 | `ps -axww -o args \| grep pgate` during D1 | no secret values in any argv |
+| D4 | `printf 'S3cret!' \| pgate item create --vault PassgateTest --title Tmp --username u --password-stdin` | prompt "create item"; item visible in the Proton app |
+| D5 | `printf 'new' \| pgate item edit pass://PassgateTest/Tmp --set password=-` | prompt shows a masked diff (no values) |
+| D6 | Repeat D5 immediately | prompts again (writes never use grants) |
+| D7 | `pgate item delete pass://PassgateTest/Tmp` | prompt; item in the Proton trash |
+
+## E. Clean account install (slice 7)
+
+1. Create a new macOS user, log in, enrol a fingerprint for it.
+2. Install the notarized release (`brew install --cask passgate` from the tap, or unzip the release, move `Passgate.app` to /Applications, copy `pgate` to `/usr/local/bin`).
+3. Gatekeeper opens the app without warnings (`spctl -a -vv /Applications/Passgate.app` says "Notarized Developer ID").
+4. Run sections B–D. Then `pgate logout`, uninstall (`packaging/macos/uninstall.sh` or `brew uninstall --cask passgate`), delete the test user.

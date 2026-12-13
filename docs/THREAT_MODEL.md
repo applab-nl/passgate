@@ -18,12 +18,12 @@ Any process running as the owner's user: AI coding agents with a shell, maliciou
 |---|---|---|---|
 | INV-1 | No access without approval | `passgate_domain::evaluate`. Data operations need a fresh approval or a matching grant. The vault adapter fails closed while the key cell is empty. | `decision/tests.rs`, `tests/invariants.rs` (`inv1_*`), testkit contract |
 | INV-2 | Nothing readable at rest | The session, SQLCipher DB and upstream key files are encrypted with the local key. The policy and audit log are HMAC-authenticated with HKDF subkeys. The local key is stored only wrapped by the Secure Enclave key (`biometryCurrentSet`). | `policy_store`, `audit` unit tests, macOS manual tests |
-| INV-3 | Only the genuine daemon can use the SE key | Data-protection keychain plus an access group bound to the team ID. The daemon refuses to start unless it is signed by the team. | conformance `foreign_wrapped_key_is_rejected`, manual A.6 |
+| INV-3 | Only the genuine daemon can use the SE key | Data-protection keychain plus an access group bound to the team ID. The daemon refuses to start unless it is signed by the team. | conformance `foreign_wrapped_key_is_rejected`, manual A4 |
 | INV-4 | Grants are narrow | A grant is scoped to (pid, pidversion, executable) × exact references × grant class. Reads and lists only. TTL is 0..=300 s. | `decision/tests.rs` properties, `inv4_*` |
 | INV-5 | Approvals are bound to the request | The prompt text is built by the daemon. `ApprovalTicket` is single-use and request-bound. Every unlock is a new hardware operation with reuse duration 0. | `inv5_*`, conformance `every_unlock_needs_fresh_approval` |
 | INV-6 | Context is honest and complete | `prompt_for`: deterministic, bounded and escaped. References with control, bidi or invisible characters are rejected. | prompt snapshots and properties, `hostile_executable_path_is_escaped` |
 | INV-7 | The CLI holds nothing | `pgate` writes only `inject` output files that the user asked for. | code review, CLI tests |
-| INV-8 | The CLI only talks to the genuine daemon | Audit token of the peer plus a code-signing requirement check, before any request is sent. | `inv8_refuses_unverified_daemon`, manual A.7 |
+| INV-8 | The CLI only talks to the genuine daemon | Audit token of the peer plus a code-signing requirement check, before any request is sent. | `inv8_refuses_unverified_daemon`, manual A5 |
 | INV-9 | No secrets in argv, logs or crash output | `SecretValue` and `LocalKey` redact `Debug` and zeroize. Values come from stdin. | `inv9_no_secret_in_logs` (canaries) |
 | INV-10 | Config cannot be weakened silently | HMAC policy file. Missing or forged → strictest policy. Changes need a fresh approval. | `inv10_*` |
 | INV-11 | Fail closed | Every error path denies: identification, backend, crypto, IPC. | `inv11_*` |
