@@ -60,17 +60,26 @@ cask "passgate" do
         SH
         sudo: true
     # The background agent is registered by the app itself (SMAppService),
-    # so macOS attributes it to Passgate in Login Items & Extensions.
-    run "Passgate.app/Contents/MacOS/pgated",
-        base:         :appdir,
-        args:         ["--register"],
+    # so macOS attributes it to Passgate in Login Items & Extensions. It must
+    # run as the user in their login session, and Homebrew's sandbox blocks
+    # SMAppService. Privileged steps run outside the sandbox, so this one
+    # steps back down to the user with `launchctl asuser` and `sudo -u`.
+    run "/bin/sh",
+        args:         ["-c",
+                       'exec /bin/launchctl asuser "$(/usr/bin/id -u "$1")" /usr/bin/sudo -u "$1" "$2" "$3"',
+                       "passgate-register", "{{user}}",
+                       "{{appdir}}/Passgate.app/Contents/MacOS/pgated", "--register"],
+        sudo:         true,
         must_succeed: false
   end
 
   uninstall_preflight_steps do
-    run "Passgate.app/Contents/MacOS/pgated",
-        base:         :appdir,
-        args:         ["--unregister"],
+    run "/bin/sh",
+        args:         ["-c",
+                       'exec /bin/launchctl asuser "$(/usr/bin/id -u "$1")" /usr/bin/sudo -u "$1" "$2" "$3"',
+                       "passgate-unregister", "{{user}}",
+                       "{{appdir}}/Passgate.app/Contents/MacOS/pgated", "--unregister"],
+        sudo:         true,
         must_succeed: false
   end
 
@@ -82,8 +91,7 @@ cask "passgate" do
     pgate is installed to /usr/local/bin (owned by root): make sure that
     directory is on your PATH.
 
-    Run `pgate status`, then `pgate login`. If the daemon is not reachable,
-    run: /Applications/Passgate.app/Contents/MacOS/pgated --register
+    Run `pgate status`, then `pgate login`.
 
     To uninstall: `pgate logout` first (it deletes the hardware key), then
     `brew uninstall --cask --zap passgate`.
