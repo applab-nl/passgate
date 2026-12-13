@@ -1,0 +1,285 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Secure Enclave key guard (INV-2, INV-3, INV-5; section 6.6).
+
+use std::fs;
+use std::io;
+use std::ptr;
+
+use objc2::rc::Retained;
+use objc2_core_foundation::{CFData, CFError, CFRetained, CFString, CFType};
+use objc2_foundation::NSString;
+use objc2_local_authentication::LAContext;
+use objc2_security::{SecAccessControl, SecAccessControlCreateFlags, SecItemCopyMatching, SecItemDelete, SecKey};
+use passgate_backend_api::key::LOCAL_KEY_LEN;
+use passgate_backend_api::{KeyError, KeyGuard, LocalKey};
+use passgate_domain::ApprovalPrompt;
+use zeroize::Zeroizing;
+
+use crate::MacBackend;
+use crate::ffi::{self, ERR_SEC_ITEM_NOT_FOUND, ERR_SEC_SUCCESS, cf};
+use crate::fsutil::write_atomic;
+
+/// File name of the wrapped local key inside the state directory.
+pub const WRAPPED_FILE: &str = "local.key.wrapped";
+
+/// Size of an ECIES (P-256, cofactor, variable IV, X9.63 SHA-256, AES-GCM)
+/// ciphertext of a 32-byte key: 65-byte ephemeral point, 32 bytes of
+/// ciphertext, 16-byte tag.
+pub(crate) const WRAPPED_LEN: usize = 65 + LOCAL_KEY_LEN + 16;
+
+const LA_DOMAIN: &str = "com.apple.LocalAuthentication";
+const OSSTATUS_DOMAIN: &str = "NSOSStatusErrorDomain";
+const TOKEN_DOMAIN: &str = "CryptoTokenKit";
+
+/// Maps a Security, `LocalAuthentication` or `CryptoTokenKit` error to a
+/// [`KeyError`]. Only domain and code are used, never descriptions, so no
+/// data can leak into messages. Every outcome is a denial (INV-11).
+pub(crate) fn map_key_error(domain: &str, code: isize, wrapped_exists: bool) -> KeyError {
+    match (domain, code) {
+        // LAError authenticationFailed, userCancel, userFallback,
+        // systemCancel, appCancel; errSecUserCanceled; TKErrorCode
+        // canceledByUser, authenticationFailed.
+        (LA_DOMAIN, -1 | -2 | -3 | -4 | -9) | (OSSTATUS_DOMAIN, -128) | (TOKEN_DOMAIN, -4 | -5) => KeyError::Cancelled,
+        (LA_DOMAIN, c) => KeyError::Backend(format!("biometric authentication unavailable (LAError {c})")),
+        // errSecItemNotFound without a wrapped key: never enrolled.
+        (OSSTATUS_DOMAIN, -25_300) if !wrapped_exists => KeyError::NotEnrolled,
+        // errSecItemNotFound with a wrapped key on disk: the hardware key was
+        // invalidated (biometry changed) or removed. errSecAuthFailed: the
+        // key's biometric set no longer matches. TKErrorCode objectNotFound,
+        // tokenNotFound.
+        (OSSTATUS_DOMAIN, -25_300 | -25_293) | (TOKEN_DOMAIN, -6 | -7) => KeyError::Invalidated,
+        // errSecParam, errSecDecode; TKErrorCode corruptedData, badParameter:
+        // the blob does not decrypt.
+        (OSSTATUS_DOMAIN, -50 | -26_275) | (TOKEN_DOMAIN, -3 | -8) => KeyError::Corrupt,
+        (OSSTATUS_DOMAIN, -34_018) => {
+            KeyError::Backend("missing keychain entitlement (errSecMissingEntitlement); unsigned build?".into())
+        }
+        (OSSTATUS_DOMAIN, c) => KeyError::Backend(format!("Security framework error (OSStatus {c})")),
+        (d, c) => KeyError::Backend(format!("key operation failed ({d} {c})")),
+    }
+}
+
+fn status_error(op: &str, st: i32) -> KeyError {
+    match map_key_error(OSSTATUS_DOMAIN, st as isize, false) {
+        KeyError::Backend(m) => KeyError::Backend(format!("{op}: {m}")),
+        other => other,
+    }
+}
+
+fn cf_error(op: &str, err: *mut CFError, wrapped_exists: bool) -> KeyError {
+    match ffi::take_cf_error(err) {
+        Some((domain, code)) => match map_key_error(&domain, code, wrapped_exists) {
+            KeyError::Backend(m) => KeyError::Backend(format!("{op}: {m}")),
+            other => other,
+        },
+        None => KeyError::Backend(format!("{op}: failed without error")),
+    }
+}
+
+fn io_error(op: &str, e: &io::Error) -> KeyError {
+    KeyError::Backend(format!("{op}: {}", e.kind()))
+}
+
+/// A fresh `LAContext` showing `reason`, with no reuse of an earlier Touch
+/// ID match (INV-5) and no passcode fallback button.
+pub(crate) fn fresh_context(reason: &str) -> Retained<LAContext> {
+    let reason = NSString::from_str(reason);
+    let empty = NSString::from_str("");
+    #[allow(unsafe_code)]
+    // SAFETY: plain Objective-C message sends on a freshly created, owned
+    // LAContext with valid NSString arguments.
+    unsafe {
+        let ctx = LAContext::new();
+        ctx.setLocalizedReason(&reason);
+        ctx.setTouchIDAuthenticationAllowableReuseDuration(0.0);
+        ctx.setLocalizedFallbackTitle(Some(&empty));
+        ctx
+    }
+}
+
+impl MacBackend {
+    fn wrapped_path(&self) -> std::path::PathBuf {
+        self.config.state_dir.join(WRAPPED_FILE)
+    }
+
+    /// Deletes the Secure Enclave key (by tag and access group). Missing is
+    /// not an error.
+    fn delete_key(&self) -> Result<(), KeyError> {
+        let c = ffi::sec();
+        let tag = CFData::from_bytes(self.config.key_tag.as_bytes());
+        let group = CFString::from_str(&self.config.access_group);
+        let query = ffi::dict(&[
+            (cf(c.class), cf(c.class_key)),
+            (cf(c.application_tag), cf(&*tag)),
+            (cf(c.access_group), cf(&*group)),
+            (cf(c.data_protection), ffi::cf_true()),
+        ]);
+        #[allow(unsafe_code)]
+        // SAFETY: valid query dictionary with documented key/value types.
+        let st = unsafe { SecItemDelete(query.as_opaque()) };
+        match st {
+            ERR_SEC_SUCCESS | ERR_SEC_ITEM_NOT_FOUND => Ok(()),
+            st => Err(status_error("delete Secure Enclave key", st)),
+        }
+    }
+
+    fn create_key(&self) -> Result<CFRetained<SecKey>, KeyError> {
+        let c = ffi::sec();
+        let tag = CFData::from_bytes(self.config.key_tag.as_bytes());
+        let group = CFString::from_str(&self.config.access_group);
+        let mut err: *mut CFError = ptr::null_mut();
+        #[allow(unsafe_code)]
+        // SAFETY: `accessible_this_device` is a valid protection class
+        // constant and `err` a valid out pointer.
+        let access = unsafe {
+            SecAccessControl::with_flags(
+                None,
+                cf(c.accessible_this_device),
+                SecAccessControlCreateFlags::PrivateKeyUsage | SecAccessControlCreateFlags::BiometryCurrentSet,
+                &raw mut err,
+            )
+        }
+        .ok_or_else(|| cf_error("create access control", err, false))?;
+        let size = ffi::cf_i32(256);
+        let private = ffi::dict(&[
+            (cf(c.is_permanent), ffi::cf_true()),
+            (cf(c.application_tag), cf(&*tag)),
+            (cf(c.access_control), cf(&*access)),
+            (cf(c.access_group), cf(&*group)),
+        ]);
+        let params = ffi::dict(&[
+            (cf(c.key_type), cf(c.key_type_ec)),
+            (cf(c.key_size), cf(&*size)),
+            (cf(c.token_id), cf(c.token_id_se)),
+            (cf(c.access_group), cf(&*group)),
+            (cf(c.data_protection), ffi::cf_true()),
+            (cf(c.private_key_attrs), cf(&*private)),
+        ]);
+        let mut err: *mut CFError = ptr::null_mut();
+        #[allow(unsafe_code)]
+        // SAFETY: valid parameter dictionary and out pointer.
+        unsafe { SecKey::new_random_key(params.as_opaque(), &raw mut err) }
+            .ok_or_else(|| cf_error("create Secure Enclave key", err, false))
+    }
+
+    /// Looks up the Secure Enclave private key, bound to `ctx` so its use
+    /// shows the daemon's prompt.
+    fn load_key(&self, ctx: &LAContext, wrapped_exists: bool) -> Result<CFRetained<SecKey>, KeyError> {
+        let c = ffi::sec();
+        let tag = CFData::from_bytes(self.config.key_tag.as_bytes());
+        let group = CFString::from_str(&self.config.access_group);
+        #[allow(unsafe_code)]
+        // SAFETY: Objective-C objects are valid CFTypeRefs (CF retain/release
+        // work on them), which is how `kSecUseAuthenticationContext` takes
+        // the LAContext; the reference does not outlive `ctx`.
+        let ctx_cf: &CFType = unsafe { &*ptr::from_ref(ctx).cast::<CFType>() };
+        let query = ffi::dict(&[
+            (cf(c.class), cf(c.class_key)),
+            (cf(c.key_class), cf(c.key_class_private)),
+            (cf(c.application_tag), cf(&*tag)),
+            (cf(c.access_group), cf(&*group)),
+            (cf(c.data_protection), ffi::cf_true()),
+            (cf(c.return_ref), ffi::cf_true()),
+            (cf(c.match_limit), cf(c.match_limit_one)),
+            (cf(c.auth_context), ctx_cf),
+        ]);
+        let mut out: *const CFType = ptr::null();
+        #[allow(unsafe_code)]
+        // SAFETY: valid query dictionary and out pointer.
+        let st = unsafe { SecItemCopyMatching(query.as_opaque(), &raw mut out) };
+        if st != ERR_SEC_SUCCESS {
+            return Err(match map_key_error(OSSTATUS_DOMAIN, st as isize, wrapped_exists) {
+                KeyError::Backend(m) => KeyError::Backend(format!("load Secure Enclave key: {m}")),
+                other => other,
+            });
+        }
+        let out = ptr::NonNull::new(out.cast_mut()).ok_or_else(|| KeyError::Backend("no key returned".into()))?;
+        #[allow(unsafe_code)]
+        // SAFETY: "Copy" function, +1 retain count taken over exactly once.
+        let item: CFRetained<CFType> = unsafe { CFRetained::from_raw(out) };
+        item.downcast::<SecKey>().map_err(|_| KeyError::Backend("keychain returned a non-key item".into()))
+    }
+
+    fn wrap_and_store(&self, key: &SecKey) -> Result<LocalKey, KeyError> {
+        let c = ffi::sec();
+        #[allow(unsafe_code)]
+        // SAFETY: `key` is a valid SecKey.
+        let public = unsafe { key.public_key() }.ok_or_else(|| KeyError::Backend("no public key".into()))?;
+        let local = LocalKey::generate();
+        // CF copies the plaintext into a buffer we cannot zeroize; it is
+        // released right after encryption (see ADR 0010).
+        let plaintext = CFData::from_bytes(local.expose());
+        let mut err: *mut CFError = ptr::null_mut();
+        #[allow(unsafe_code)]
+        // SAFETY: valid public key, algorithm constant, data and out pointer.
+        let wrapped = unsafe { public.encrypted_data(c.ecies, &plaintext, &raw mut err) }
+            .ok_or_else(|| cf_error("wrap local key", err, false))?;
+        drop(plaintext);
+        let blob = wrapped.to_vec();
+        if blob.len() != WRAPPED_LEN {
+            return Err(KeyError::Backend("unexpected wrapped key size".into()));
+        }
+        write_atomic(&self.config.state_dir, WRAPPED_FILE, &blob).map_err(|e| io_error("write wrapped key", &e))?;
+        Ok(local)
+    }
+}
+
+impl KeyGuard for MacBackend {
+    fn is_enrolled(&self) -> bool {
+        self.wrapped_path().is_file()
+    }
+
+    fn enroll(&self) -> Result<LocalKey, KeyError> {
+        self.delete_key()?;
+        let key = self.create_key()?;
+        let result = self.wrap_and_store(&key);
+        if result.is_err() {
+            // Leave no half-enrolled state behind.
+            let _ = self.delete_key();
+        }
+        result
+    }
+
+    fn unlock(&self, prompt: &ApprovalPrompt) -> Result<LocalKey, KeyError> {
+        let blob = match fs::read(self.wrapped_path()) {
+            Ok(b) => b,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Err(KeyError::NotEnrolled),
+            Err(e) => return Err(io_error("read wrapped key", &e)),
+        };
+        if blob.len() != WRAPPED_LEN || blob[0] != 0x04 {
+            return Err(KeyError::Corrupt);
+        }
+        let text = prompt.render();
+        let ctx = fresh_context(&text);
+        let key = self.load_key(&ctx, true)?;
+        let c = ffi::sec();
+        let ciphertext = CFData::from_bytes(&blob);
+        let mut err: *mut CFError = ptr::null_mut();
+        // Blocks while the OS shows Touch ID with the daemon's text.
+        #[allow(unsafe_code)]
+        // SAFETY: valid private key, algorithm constant, data and out pointer.
+        let plain = unsafe { key.decrypted_data(c.ecies, &ciphertext, &raw mut err) }
+            .ok_or_else(|| cf_error("unwrap local key", err, true))?;
+        let mut bytes = Zeroizing::new([0u8; LOCAL_KEY_LEN]);
+        if plain.len() != LOCAL_KEY_LEN {
+            return Err(KeyError::Corrupt);
+        }
+        #[allow(unsafe_code)]
+        // SAFETY: `plain` is an immutable CFData we own; nothing mutates it
+        // while the borrowed slice is alive.
+        bytes.copy_from_slice(unsafe { plain.as_bytes_unchecked() });
+        drop(plain);
+        drop(ctx);
+        Ok(LocalKey::from_bytes(*bytes))
+    }
+
+    fn destroy(&self) -> Result<(), KeyError> {
+        let key_result = self.delete_key();
+        let file_result = match fs::remove_file(self.wrapped_path()) {
+            Ok(()) => Ok(()),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+            Err(e) => Err(io_error("remove wrapped key", &e)),
+        };
+        key_result.and(file_result)
+    }
+}

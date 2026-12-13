@@ -25,10 +25,14 @@ Steps only the owner can do. Each has exact commands and says where the result g
 ## 2. Proton test account (blocks slice 3 E2E)
 
 - Strongly preferred: a separate Proton account or at least a separate vault named `PassgateTest` with an item `Sample` holding a `password` field. Never use your main vault for E2E.
-- E2E runs only by hand: `pgate login` with the signed build, then
-  `PASSGATE_E2E=1 PASSGATE_E2E_REF="pass://PassgateTest/Sample" cargo test -p passgate-proton --test e2e -- --nocapture`
-  (the test reuses the session that `pgate login` stored. See MANUAL_TESTS.md B).
-- Optional upstream spike (insecure, throwaway key): `cargo run -p upstream-spike`. It prints a login URL and lists vault names. Use the test account.
+- E2E of the Proton adapter (no Apple signing needed; uses an INSECURE throwaway key, so test account only):
+  ```
+  cargo run -p upstream-spike -- login --e2e-dir /tmp/passgate-e2e     # opens a web login URL, lists vault names, writes e2e.key (0600)
+  PASSGATE_E2E=1 PASSGATE_E2E_DIR=/tmp/passgate-e2e PASSGATE_E2E_REF="pass://PassgateTest/Sample/password" \
+    cargo test -p passgate-proton --test e2e_contract -- --nocapture
+  ```
+  Afterwards, revoke the session in Proton account settings and run `rm -rf /tmp/passgate-e2e`.
+- After the signed build is installed: `pgate login` and MANUAL_TESTS section B.
 
 ## 3. Physical Touch ID tests
 

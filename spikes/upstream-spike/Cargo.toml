@@ -5,8 +5,12 @@ edition = "2024"
 publish = false
 license = "GPL-3.0-or-later"
 
+# Manual, INSECURE login tool for the Proton adapter. Run only by a human.
 [dependencies]
-pass = { git = "https://github.com/protonpass/pass-cli", tag = "2.8.1", features = ["tokio-runtime"] }
-pass-db = { git = "https://github.com/protonpass/pass-cli", tag = "2.8.1" }
-tokio = { version = "1", features = ["full"] }
-anyhow = "1"
+zeroize.workspace = true
+passgate-proton.workspace = true
+passgate-backend-api.workspace = true
+passgate-proto.workspace = true
+async-trait.workspace = true
+tokio = { workspace = true, features = ["full"] }
+anyhow.workspace = true

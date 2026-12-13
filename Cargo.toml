@@ -8,6 +8,9 @@ members = [
     "crates/passgate-testkit",
     "crates/passgate-daemon",
     "crates/passgate-cli",
+    "crates/passgate-proton",
+    "crates/passgate-backend-macos",
+    "crates/passgate-backend-linux",
     "spikes/upstream-spike",
 ]
 # The spike and the Proton adapter pull in the heavy upstream stack; keep the
@@ -20,6 +23,7 @@ default-members = [
     "crates/passgate-testkit",
     "crates/passgate-daemon",
     "crates/passgate-cli",
+    "crates/passgate-backend-macos",
 ]
 
 [workspace.package]
@@ -36,6 +40,15 @@ passgate-proto = { path = "crates/passgate-proto" }
 passgate-backend-api = { path = "crates/passgate-backend-api" }
 passgate-backend-fake = { path = "crates/passgate-backend-fake" }
 passgate-testkit = { path = "crates/passgate-testkit" }
+passgate-proton = { path = "crates/passgate-proton" }
+passgate-backend-macos = { path = "crates/passgate-backend-macos" }
+
+# Upstream Proton Pass library, pinned to a release tag (docs/decisions/0002-upstream-pin.md).
+# Never enable the `first-party` or `internal` features.
+pass = { git = "https://github.com/protonpass/pass-cli", tag = "2.8.1", features = ["tokio-runtime"] }
+pass-db = { git = "https://github.com/protonpass/pass-cli", tag = "2.8.1" }
+pass-fs = { git = "https://github.com/protonpass/pass-cli", tag = "2.8.1" }
+parking_lot = "0.13"
 
 anyhow = "1"
 thiserror = "2"
@@ -57,6 +70,13 @@ rand = "0.8"
 hex = "0.4"
 sysinfo = { version = "0.37", default-features = false, features = ["system"] }
 libc = "0.2"
+# macOS backend (docs/decisions/0010-macos-crates.md); features are chosen per crate.
+objc2 = "0.6"
+block2 = "0.6"
+objc2-core-foundation = { version = "0.3", default-features = false }
+objc2-foundation = { version = "0.3", default-features = false }
+objc2-security = { version = "0.3", default-features = false }
+objc2-local-authentication = { version = "0.3", default-features = false }
 rustix = { version = "1", features = ["process"] }
 rpassword = "7"
 

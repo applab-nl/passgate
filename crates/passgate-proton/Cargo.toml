@@ -1,0 +1,33 @@
+[package]
+name = "passgate-proton"
+description = "VaultPort adapter over Proton's upstream `pass` library (pass-cli 2.8.1)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+passgate-domain.workspace = true
+passgate-proto.workspace = true
+passgate-backend-api.workspace = true
+pass.workspace = true
+pass-db.workspace = true
+pass-fs.workspace = true
+parking_lot.workspace = true
+anyhow.workspace = true
+async-trait.workspace = true
+tokio = { workspace = true, features = ["sync", "fs", "macros", "rt", "time"] }
+tracing.workspace = true
+serde_json.workspace = true
+libc.workspace = true
+
+[dev-dependencies]
+passgate-testkit.workspace = true
+tempfile.workspace = true
+jiff = "0.2"
+tokio = { workspace = true, features = ["full"] }
+
+[lints]
+workspace = true
