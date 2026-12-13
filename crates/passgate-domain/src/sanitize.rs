@@ -51,17 +51,34 @@ pub fn escape_for_display(s: &str) -> String {
 /// name can never imitate a marker such as the unsigned warning.
 pub const PROMPT_MARKERS: &[char] = &['⌨', '↳', '⚠', '·', '•', '←', '"'];
 
-/// Escapes deceptive characters and prompt markers as `\u{XXXX}`, for
-/// untrusted names shown in an approval prompt.
+/// Escapes, as `\u{XXXX}`, everything in an untrusted name (vault, item,
+/// field, executable, command) that could imitate prompt structure:
+/// deceptive characters, the prompt markers, and every non-ASCII character
+/// that is not a letter or digit (look-alike separators such as U+22C5,
+/// symbols, emoji, unusual spaces, combining marks). Letters and digits of
+/// any script stay readable.
 pub fn escape_name(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for c in s.chars() {
-        if is_deceptive(c) || PROMPT_MARKERS.contains(&c) {
+        if is_deceptive(c) || PROMPT_MARKERS.contains(&c) || (!c.is_ascii() && !c.is_alphanumeric()) {
             let _ = write!(out, "\\u{{{:04X}}}", u32::from(c));
         } else {
             out.push(c);
         }
     }
+    out
+}
+
+/// Truncates to at most `max` characters from the left, prefixing `…`, so
+/// the end of a path (the file name) stays visible.
+pub fn truncate_chars_left(s: &str, max: usize) -> String {
+    let n = s.chars().count();
+    if n <= max {
+        return s.to_owned();
+    }
+    let keep = max.saturating_sub(1);
+    let mut out = String::from("…");
+    out.extend(s.chars().skip(n - keep));
     out
 }
 
@@ -96,8 +113,12 @@ mod tests {
 
     #[test]
     fn names_cannot_contain_prompt_markers() {
-        // U+FE0F (emoji presentation) after the escaped sign is harmless.
-        assert_eq!(escape_name("tool \u{26A0}\u{FE0F} · Apple"), "tool \\u{26A0}\u{FE0F} \\u{00B7} Apple");
+        assert_eq!(escape_name("tool \u{26A0}\u{FE0F} · Apple"), "tool \\u{26A0}\\u{FE0F} \\u{00B7} Apple");
+        // Look-alike separators, odd spaces and emoji are escaped too.
+        for c in ['\u{22C5}', '\u{2219}', '\u{2027}', '\u{30FB}', '\u{FF65}', '\u{00A0}', '\u{3000}', '\u{1F3E0}'] {
+            assert!(escape_name(&c.to_string()).starts_with("\\u{"), "{c:?}");
+        }
+        assert_eq!(escape_name("Café 日本 (Work-2)"), "Café 日本 (Work-2)");
         assert_eq!(escape_name("x\" (Other)"), "x\\u{0022} (Other)");
         assert_eq!(escape_name("plain"), "plain");
     }

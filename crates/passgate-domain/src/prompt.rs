@@ -25,7 +25,7 @@ use serde::{Deserialize, Serialize};
 use crate::identity::{CodeSignature, ProcessIdentity};
 use crate::operation::{AccessRequest, Operation, PolicyChange};
 use crate::refs::ItemRef;
-use crate::sanitize::{escape_name, truncate_chars};
+use crate::sanitize::{escape_name, truncate_chars, truncate_chars_left};
 
 /// Maximum characters per line.
 pub const MAX_LINE_CHARS: usize = 120;
@@ -66,14 +66,28 @@ fn line(s: &str) -> String {
     truncate_chars(s, MAX_LINE_CHARS)
 }
 
+/// Per-field budgets (characters, after escaping). They are chosen so that
+/// no line built from them exceeds [`MAX_LINE_CHARS`], so the trailing parts
+/// of a line (signer, `UNSIGNED`, pid, command) are never cut off by the
+/// line cap; only the untrusted field itself is shortened, visibly.
+const NAME_MAX: usize = 32; // vault, item, field, file name, ancestor
+const SIGNER_MAX: usize = 40; // signing identity
+const TEAM_MAX: usize = 12; // team id (10 characters when genuine)
+const PATH_MAX: usize = 60; // unsigned executable path, inject output path
+const COMMAND_MAX: usize = 60; // run command
+
+fn name(s: &str) -> String {
+    truncate_chars(&escape_name(s), NAME_MAX)
+}
+
 /// `password of "Github" (Work)` or `all fields of "Github" (Work)`.
 fn describe_ref(r: &ItemRef) -> String {
-    let what = r.field().map_or_else(|| "all fields".to_owned(), escape_name);
-    format!("{what} of \"{}\" ({})", escape_name(r.item()), escape_name(r.vault()))
+    let what = r.field().map_or_else(|| "all fields".to_owned(), name);
+    format!("{what} of \"{}\" ({})", name(r.item()), name(r.vault()))
 }
 
 fn item_ref(r: &ItemRef) -> String {
-    format!("\"{}\" ({})", escape_name(r.item()), escape_name(r.vault()))
+    format!("\"{}\" ({})", name(r.item()), name(r.vault()))
 }
 
 fn secrets(n: usize) -> String {
@@ -111,22 +125,26 @@ fn title_for(op: &Operation) -> String {
     };
     let t = match op {
         Operation::ListVaults => "List your Proton Pass vaults".to_owned(),
-        Operation::ListItems { vault: Some(v) } => format!("List items in vault \"{}\"", escape_name(v)),
+        Operation::ListItems { vault: Some(v) } => format!("List items in vault \"{}\"", name(v)),
         Operation::ListItems { vault: None } => "List items in all vaults".to_owned(),
         Operation::Read { targets } => match single(targets) {
             Some(d) => format!("Read {d}"),
             None => format!("Read {}:", secrets(targets.len())),
         },
-        Operation::Run { targets, command } => {
-            let what = single(targets).unwrap_or_else(|| secrets(targets.len()));
-            format!("Give {what} to command \"{}\"", escape_name(command))
-        }
-        Operation::Inject { targets, output } => {
-            let what = single(targets).unwrap_or_else(|| secrets(targets.len()));
-            format!("Write {what} into file \"{}\"", escape_name(output))
-        }
+        // The command / output file stays in the title; items go on their
+        // own lines so a long item name can never push them out of view.
+        Operation::Run { targets, command } => format!(
+            "Give {} to command \"{}\"",
+            secrets(targets.len()),
+            truncate_chars(&escape_name(command), COMMAND_MAX)
+        ),
+        Operation::Inject { targets, output } => format!(
+            "Write {} into file \"{}\"",
+            secrets(targets.len()),
+            truncate_chars_left(&escape_name(output), PATH_MAX)
+        ),
         Operation::Create { vault, kind, title } => {
-            format!("Create {} item \"{}\" ({})", kind.as_str(), escape_name(title), escape_name(vault))
+            format!("Create {} item \"{}\" ({})", kind.as_str(), name(title), name(vault))
         }
         Operation::Edit { target, .. } => format!("Edit {}", item_ref(target)),
         Operation::Delete { target } => format!("Delete {}", item_ref(target)),
@@ -149,18 +167,18 @@ fn title_for(op: &Operation) -> String {
 fn requester_line(who: &ProcessIdentity) -> String {
     let l = match &who.code_signature {
         CodeSignature::Signed { team_id, .. } if team_id.is_empty() => {
-            format!("{REQUESTER_MARK} {} · Apple · pid {}", escape_name(&who.name()), who.pid)
+            format!("{REQUESTER_MARK} {} · Apple · pid {}", name(&who.name()), who.pid)
         }
         CodeSignature::Signed { team_id, signing_id } => format!(
             "{REQUESTER_MARK} {} · {} ({}) · pid {}",
-            escape_name(&who.name()),
-            escape_name(signing_id),
-            escape_name(team_id),
+            name(&who.name()),
+            truncate_chars(&escape_name(signing_id), SIGNER_MAX),
+            truncate_chars(&escape_name(team_id), TEAM_MAX),
             who.pid
         ),
         CodeSignature::Unsigned => format!(
             "{UNSIGNED_MARK} {} · UNSIGNED · pid {}",
-            escape_name(&who.executable.display().to_string()),
+            truncate_chars_left(&escape_name(&who.executable.display().to_string()), PATH_MAX),
             who.pid
         ),
     };
@@ -181,7 +199,7 @@ fn chain_line(who: &ProcessIdentity) -> Option<String> {
         return None;
     }
     let more = names.len() > MAX_CHAIN_SHOWN;
-    let mut shown: Vec<String> = names.iter().take(MAX_CHAIN_SHOWN).map(|n| escape_name(n)).collect();
+    let mut shown: Vec<String> = names.iter().take(MAX_CHAIN_SHOWN).map(|n| name(n)).collect();
     if more {
         shown.push("…".to_owned());
     }
@@ -201,13 +219,14 @@ pub fn prompt_for(req: &AccessRequest) -> ApprovalPrompt {
     let fixed: usize = title.chars().count() + tail.iter().map(|l| l.chars().count() + 1).sum::<usize>();
     let mut body = Vec::new();
     match &req.operation {
-        Operation::Read { targets } | Operation::Run { targets, .. } | Operation::Inject { targets, .. }
-            if targets.len() > 1 =>
-        {
+        Operation::Read { targets } if targets.len() > 1 => {
+            body.extend(item_lines(targets.iter(), MAX_PROMPT_CHARS.saturating_sub(fixed)));
+        }
+        Operation::Run { targets, .. } | Operation::Inject { targets, .. } => {
             body.extend(item_lines(targets.iter(), MAX_PROMPT_CHARS.saturating_sub(fixed)));
         }
         Operation::Edit { diff, .. } => {
-            let names: Vec<_> = diff.changed_fields.iter().map(|f| escape_name(f)).collect();
+            let names: Vec<_> = diff.changed_fields.iter().map(|f| name(f)).collect();
             let names = if names.is_empty() { "none".to_owned() } else { names.join(", ") };
             body.push(line(&format!("Fields changed (values hidden): {names}")));
         }

@@ -15,11 +15,13 @@ List items in all vaults
 ⌨ bash · Apple · pid 1
 ↳ claude ← zsh ← Terminal
 ---
-Give c of "b" (a) to command "npm"
+Give 1 secret value to command "npm"
+• c of "b" (a)
 ⌨ bash · Apple · pid 1
 ↳ claude ← zsh ← Terminal
 ---
-Write c of "b" (a) into file ".env"
+Write 1 secret value into file ".env"
+• c of "b" (a)
 ⌨ bash · Apple · pid 1
 ↳ claude ← zsh ← Terminal
 ---

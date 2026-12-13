@@ -146,8 +146,9 @@ proptest! {
                 else { prop_assert!(text.contains(&crate::sanitize::escape_name(team_id))); }
             }
         }
-        let pid_text = format!("pid {}", who.pid);
-        prop_assert!(text.contains(&pid_text));
+        let pid_suffix = format!(" · pid {}", who.pid);
+        let requester_ends_with_pid = a.body_lines.iter().any(|l| l.ends_with(&pid_suffix));
+        prop_assert!(requester_ends_with_pid);
         prop_assert!(!a.title.is_empty());
         if let Operation::Read { targets } = &op {
             for t in targets.iter().take(MAX_ITEM_LINES) {
@@ -175,4 +176,30 @@ proptest! {
         prop_assert!(requester_ok);
         prop_assert!(chain_ok);
     }
+}
+
+#[test]
+fn long_names_never_cut_off_trust_words_pid_or_command() {
+    let mut who = identity(77);
+    who.executable = PathBuf::from(format!("/tmp/{}/payload", "d".repeat(300)));
+    who.code_signature = CodeSignature::Unsigned;
+    let long = "x".repeat(250);
+    let op = Operation::Run {
+        targets: BTreeSet::from([r(&format!("pass://{long}/{long}/{long}"))]),
+        command: "terraform apply".into(),
+    };
+    let p = prompt_for(&request(1, who, op));
+    assert!(p.title.ends_with("to command \"terraform apply\""), "{}", p.title);
+    let requester = p.body_lines.iter().find(|l| l.starts_with(UNSIGNED_MARK)).unwrap();
+    assert!(requester.ends_with(" · UNSIGNED · pid 77"), "{requester}");
+    assert!(requester.contains("…") && requester.contains("/payload"), "path keeps its file name: {requester}");
+    assert!(p.body_lines.iter().all(|l| l.chars().count() <= MAX_LINE_CHARS));
+}
+
+#[test]
+fn long_signing_identity_keeps_team_and_pid() {
+    let mut who = identity(8);
+    who.code_signature = CodeSignature::Signed { team_id: "ABCDE12345".into(), signing_id: "s".repeat(300) };
+    let p = prompt_for(&request(1, who, Operation::ListVaults));
+    assert!(p.body_lines[0].ends_with("(ABCDE12345) · pid 8"), "{}", p.body_lines[0]);
 }
