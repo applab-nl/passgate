@@ -1,8 +1,8 @@
 # Homebrew cask for the applab-nl/homebrew-tap tap (Casks/passgate.rb there).
 # After a release, update version and sha256 (release.sh prints the sha256).
 cask "passgate" do
-  version "0.1.0"
-  sha256 "a4dcbb91864e150160d94b26e1aec314fe43194ef5d39464725bf94a422508f1"
+  version "0.2.0"
+  sha256 "bf1819a7fe8397e4691f2377aa86a937cb808a004d0604a02b4ef9a6c8764b27"
 
   url "https://github.com/applab-nl/passgate/releases/download/v#{version}/Passgate-#{version}.zip"
   name "Passgate"
