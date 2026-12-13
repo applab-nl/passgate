@@ -7,7 +7,9 @@ use std::sync::Arc;
 
 use anyhow::{Context, bail};
 use clap::Parser;
-use passgate_daemon::{Components, Daemon, clock::SystemClock, default_state_dir, store::ensure_private_dir};
+#[cfg(any(feature = "insecure-dev", all(feature = "production", target_os = "macos")))]
+use passgate_daemon::clock::SystemClock;
+use passgate_daemon::{Components, Daemon, default_state_dir, store::ensure_private_dir};
 use passgate_domain::naming;
 use tokio::net::{UnixListener, UnixStream};
 use tracing::{info, warn};
