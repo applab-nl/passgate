@@ -21,17 +21,26 @@ Passgate's security depends on code signing. The daemon checks the CLI's signatu
 
 ## 2. Secrets through Passgate (once, recommended)
 
-Once Passgate is installed and `pgate login` has been done, it can guard its own release secrets. After this setup, signing and notarizing each ask for Touch ID instead of your login password:
+Once Passgate is installed and `pgate login` has been done, it can guard its own release secrets. After this setup, signing and notarizing each ask for Touch ID instead of your login password.
+
+**Notary key.** Keep the API key in a Proton Pass item and point `config.local.env` at its fields:
 
 ```sh
-packaging/macos/setup-release-secrets.sh <vault> ~/.appstoreconnect/private_keys/AuthKey_<KEYID>.p8 <issuer-id>
+NOTARY_KEY_REF="pass://<vault>/<item>/Private Key"      # the .p8 contents (PEM, line breaks optional) or base64
+NOTARY_KEY_ID_REF="pass://<vault>/<item>/Key ID"
+NOTARY_ISSUER_ID_REF="pass://<vault>/<item>/Issuer ID"
 ```
 
-Run it in a normal Terminal. It:
+**Signing key.** Run once, in a normal Terminal:
+
+```sh
+packaging/macos/setup-release-secrets.sh <vault>
+```
+
+It:
 
 - creates `~/Library/Keychains/passgate-signing.keychain-db` with a random password and stores that password in Proton Pass as `passgate-signing-keychain`. The keychain locks on sleep and after 5 minutes.
 - copies your Developer ID identity into the new keychain. macOS asks for your login password here, for the last time.
-- stores the `.p8` (base64) in Proton Pass as `passgate-notary-key`.
 - adds the `pass://` references to `config.local.env`.
 
 `sign.sh` then fetches the keychain password with `pgate get` and pipes it to `security unlock-keychain` on stdin. It signs, then locks the keychain again. `notarize.sh` runs `notarytool` under `pgate run`, with the key in a private temp file that is deleted afterwards. When signing from the new keychain works, you can delete the identity from your login keychain.
