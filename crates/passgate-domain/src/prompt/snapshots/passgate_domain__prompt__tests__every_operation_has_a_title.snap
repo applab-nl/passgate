@@ -1,63 +1,62 @@
 ---
 source: crates/passgate-domain/src/prompt/tests.rs
-assertion_line: 44
 expression: "rendered.join(\"\\n---\\n\")"
 ---
 List your Proton Pass vaults
-⌨ bash · Apple · pid 1
+⌨ bash · Apple · com.apple.bash · pid 1
 ↳ claude ← zsh ← Terminal
 ---
 List items in vault "Work"
-⌨ bash · Apple · pid 1
+⌨ bash · Apple · com.apple.bash · pid 1
 ↳ claude ← zsh ← Terminal
 ---
 List items in all vaults
-⌨ bash · Apple · pid 1
+⌨ bash · Apple · com.apple.bash · pid 1
 ↳ claude ← zsh ← Terminal
 ---
 Give 1 secret value to command "npm"
 • c of "b" (a)
-⌨ bash · Apple · pid 1
+⌨ bash · Apple · com.apple.bash · pid 1
 ↳ claude ← zsh ← Terminal
 ---
 Write 1 secret value into file ".env"
 • c of "b" (a)
-⌨ bash · Apple · pid 1
+⌨ bash · Apple · com.apple.bash · pid 1
 ↳ claude ← zsh ← Terminal
 ---
 Create login item "New" (Work)
-⌨ bash · Apple · pid 1
+⌨ bash · Apple · com.apple.bash · pid 1
 ↳ claude ← zsh ← Terminal
 ---
 Edit "b" (a)
 Fields changed (values hidden): none
-⌨ bash · Apple · pid 1
+⌨ bash · Apple · com.apple.bash · pid 1
 ↳ claude ← zsh ← Terminal
 ---
 Delete "b" (a)
-⌨ bash · Apple · pid 1
+⌨ bash · Apple · com.apple.bash · pid 1
 ↳ claude ← zsh ← Terminal
 ---
 Log in to Proton Pass
-⌨ bash · Apple · pid 1
+⌨ bash · Apple · com.apple.bash · pid 1
 ↳ claude ← zsh ← Terminal
 ---
 Log out of Proton Pass and wipe local data
-⌨ bash · Apple · pid 1
+⌨ bash · Apple · com.apple.bash · pid 1
 ↳ claude ← zsh ← Terminal
 ---
 Change grant lifetime to 30 seconds
-⌨ bash · Apple · pid 1
+⌨ bash · Apple · com.apple.bash · pid 1
 ↳ claude ← zsh ← Terminal
 ---
 Disable run and inject
-⌨ bash · Apple · pid 1
+⌨ bash · Apple · com.apple.bash · pid 1
 ↳ claude ← zsh ← Terminal
 ---
 Enable writes
-⌨ bash · Apple · pid 1
+⌨ bash · Apple · com.apple.bash · pid 1
 ↳ claude ← zsh ← Terminal
 ---
 Read the Passgate audit log
-⌨ bash · Apple · pid 1
+⌨ bash · Apple · com.apple.bash · pid 1
 ↳ claude ← zsh ← Terminal

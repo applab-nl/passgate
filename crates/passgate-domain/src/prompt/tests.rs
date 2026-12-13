@@ -87,9 +87,43 @@ fn chain_drops_launchd_collapses_repeats_and_is_capped() {
     assert!(p.ends_with("\u{21B3} herdr-core"), "{p}");
     who.ancestors = vec![a(10, "a"), a(9, "b"), a(8, "c"), a(7, "d"), a(1, "launchd")];
     let p = prompt_for(&request(1, who.clone(), Operation::ListVaults)).render();
-    assert!(p.ends_with("\u{21B3} a \u{2190} b \u{2190} c \u{2190} …"), "{p}");
+    assert!(p.ends_with("\u{21B3} a \u{2190} … \u{2190} c \u{2190} d"), "{p}");
     who.ancestors = vec![a(1, "launchd")];
     assert_eq!(prompt_for(&request(1, who, Operation::ListVaults)).body_lines.len(), 1, "no chain line");
+}
+
+#[test]
+fn wrapper_processes_cannot_push_the_origin_out_of_the_chain() {
+    use crate::identity::{ProcessSummary, keep_chain_ends};
+    let mut who = identity(1);
+    let mut chain: Vec<ProcessSummary> =
+        (0..20).map(|i| ProcessSummary { pid: 100 - i, name: format!("wrap{i}") }).collect();
+    chain.push(ProcessSummary { pid: 50, name: "claude".into() });
+    chain.push(ProcessSummary { pid: 40, name: "Terminal".into() });
+    chain.push(ProcessSummary { pid: 1, name: "launchd".into() });
+    who.ancestors = keep_chain_ends(chain);
+    assert!(who.ancestors.len() <= crate::identity::MAX_ANCESTORS);
+    let p = prompt_for(&request(1, who.clone(), Operation::ListVaults)).render();
+    assert!(p.ends_with("\u{21B3} wrap0 \u{2190} … \u{2190} claude \u{2190} Terminal"), "{p}");
+    assert!(who.chain().ends_with("wrap2 <- … <- wrap19 <- claude <- Terminal <- launchd"), "{}", who.chain());
+}
+
+#[test]
+fn a_name_cannot_imitate_the_elision_marker() {
+    use crate::identity::ProcessSummary;
+    let mut who = identity(1);
+    who.ancestors = vec![ProcessSummary { pid: 9, name: "…".into() }, ProcessSummary { pid: 8, name: "zsh".into() }];
+    let p = prompt_for(&request(1, who, Operation::ListVaults)).render();
+    assert!(p.ends_with("\u{21B3} \\u{2026} \u{2190} zsh"), "{p}");
+}
+
+#[test]
+fn renamed_apple_binary_shows_its_real_signing_id() {
+    let mut who = identity(7);
+    who.executable = PathBuf::from("/tmp/x/git");
+    who.code_signature = CodeSignature::Apple { signing_id: "com.apple.sh".into() };
+    let p = prompt_for(&request(1, who, Operation::ListVaults)).render();
+    assert!(p.contains("\u{2328} git · Apple · com.apple.sh · pid 7"), "{p}");
 }
 
 #[test]

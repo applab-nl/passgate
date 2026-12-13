@@ -12,7 +12,7 @@
 //!
 //! ```text
 //! Read password of "Github" (Work)
-//! ⌨ zsh · Apple · pid 42
+//! ⌨ zsh · Apple · com.apple.zsh · pid 42
 //! ↳ herdr-core ← Terminal
 //! ```
 //!
@@ -22,7 +22,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::identity::{CodeSignature, ProcessIdentity};
+use crate::identity::{CodeSignature, ELIDED_PID, ProcessIdentity};
 use crate::operation::{AccessRequest, Operation, PolicyChange};
 use crate::refs::ItemRef;
 use crate::sanitize::{escape_name, truncate_chars, truncate_chars_middle};
@@ -160,13 +160,23 @@ fn title_for(op: &Operation) -> String {
     line(&t)
 }
 
-/// `⌨ zsh · Apple · pid 42`, `⌨ claude · com.anthropic.claude (TEAMID) · pid 42`
-/// or, for unsigned code, `⚠️ /full/path · UNSIGNED · pid 42`. Trust is
-/// stated in words; the markers only label the line and cannot appear in
-/// names (they are escaped).
+/// `⌨ zsh · Apple · com.apple.zsh · pid 42`,
+/// `⌨ claude · com.anthropic.claude (TEAMID) · pid 42` or, for unsigned code,
+/// `⚠️ /full/path · UNSIGNED · pid 42`. Trust is stated in words; the markers
+/// only label the line and cannot appear in names (they are escaped).
+///
+/// Signed code always shows its verified signing identifier next to the file
+/// name. The file name alone can be chosen freely: a copy of `/bin/sh` saved
+/// as `git` keeps Apple's signature, but shows as `git · Apple · com.apple.sh`.
+/// `·` is escaped in names, so a signing id cannot imitate the Apple form.
 fn requester_line(who: &ProcessIdentity) -> String {
     let l = match &who.code_signature {
-        CodeSignature::Apple { .. } => format!("{REQUESTER_MARK} {} · Apple · pid {}", name(&who.name()), who.pid),
+        CodeSignature::Apple { signing_id } => format!(
+            "{REQUESTER_MARK} {} · Apple · {} · pid {}",
+            name(&who.name()),
+            truncate_chars(&escape_name(signing_id), SIGNER_MAX),
+            who.pid
+        ),
         // Malformed (no team): never trusted, shown like unsigned code.
         CodeSignature::Signed { team_id, .. } if team_id.is_empty() => format!(
             "{UNSIGNED_MARK} {} · UNSIGNED · pid {}",
@@ -190,23 +200,31 @@ fn requester_line(who: &ProcessIdentity) -> String {
 }
 
 /// `↳ herdr-core ← Terminal`: the ancestors (requester excluded), with
-/// repeated adjacent names collapsed, `launchd` (pid 1) dropped and at most
-/// [`MAX_CHAIN_SHOWN`] names. `None` when nothing is left.
+/// repeated adjacent names collapsed and `launchd` (pid 1) dropped. A longer
+/// chain shows its nearest name and its [`MAX_CHAIN_SHOWN`]` - 1` farthest
+/// names, which hold the real origin, with `…` for the middle:
+/// `↳ sh ← … ← claude ← Terminal`. `None` when nothing is left.
 fn chain_line(who: &ProcessIdentity) -> Option<String> {
-    let mut names: Vec<&str> = Vec::new();
+    // `None` marks ancestors that were left out. Real names cannot read `…`:
+    // it is escaped.
+    let mut names: Vec<Option<&str>> = Vec::new();
     for a in who.ancestors.iter().filter(|a| a.pid != 1) {
-        if names.last() != Some(&a.name.as_str()) {
-            names.push(&a.name);
+        let n = (a.pid != ELIDED_PID).then_some(a.name.as_str());
+        if names.last() != Some(&n) {
+            names.push(n);
         }
     }
-    if names.is_empty() {
+    if names.iter().all(Option::is_none) {
         return None;
     }
-    let more = names.len() > MAX_CHAIN_SHOWN;
-    let mut shown: Vec<String> = names.iter().take(MAX_CHAIN_SHOWN).map(|n| name(n)).collect();
-    if more {
-        shown.push("…".to_owned());
+    if names.len() > MAX_CHAIN_SHOWN {
+        let far = names.split_off(names.len() - (MAX_CHAIN_SHOWN - 1));
+        names.truncate(1);
+        names.push(None);
+        names.extend(far);
+        names.dedup_by(|a, b| a.is_none() && b.is_none());
     }
+    let shown: Vec<String> = names.iter().map(|n| n.map_or_else(|| "…".to_owned(), name)).collect();
     Some(line(&format!("{CHAIN_MARK} {}", shown.join(" ← "))))
 }
 

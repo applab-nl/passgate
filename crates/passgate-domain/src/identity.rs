@@ -83,6 +83,30 @@ pub struct RequesterKey {
 
 /// Maximum number of ancestors kept for display.
 pub const MAX_ANCESTORS: usize = 8;
+/// Upper bound on how far a backend walks up the process tree (a guard
+/// against cycles; real chains are far shorter).
+pub const MAX_ANCESTOR_WALK: usize = 1024;
+/// Pid of the entry that stands in for ancestors left out of the middle of a
+/// long chain (see [`keep_chain_ends`]). No walked ancestor has pid 0.
+pub const ELIDED_PID: u32 = 0;
+
+/// Shortens a full ancestor chain (nearest first) to at most
+/// [`MAX_ANCESTORS`] entries. It keeps both ends: the nearest ancestors, and
+/// the farthest ones, which hold the real origin (such as `Terminal`). A
+/// requester cannot push its origin out of view by starting a few wrapper
+/// processes first. The left-out middle becomes one [`ELIDED_PID`] entry.
+pub fn keep_chain_ends(mut chain: Vec<ProcessSummary>) -> Vec<ProcessSummary> {
+    if chain.len() <= MAX_ANCESTORS {
+        return chain;
+    }
+    let near = (MAX_ANCESTORS - 1) / 2;
+    let far = MAX_ANCESTORS - 1 - near;
+    let tail = chain.split_off(chain.len() - far);
+    chain.truncate(near);
+    chain.push(ProcessSummary { pid: ELIDED_PID, name: "…".into() });
+    chain.extend(tail);
+    chain
+}
 
 impl ProcessIdentity {
     /// The key used to match grants: pid, pid version and executable.
@@ -101,8 +125,13 @@ impl ProcessIdentity {
     /// requester itself.
     pub fn chain(&self) -> String {
         std::iter::once(self.name())
-            .chain(self.ancestors.iter().take(MAX_ANCESTORS).map(|a| a.name.clone()))
             .map(|n| escape_for_display(&n))
+            .chain(
+                self.ancestors
+                    .iter()
+                    .take(MAX_ANCESTORS)
+                    .map(|a| if a.pid == ELIDED_PID { "…".to_owned() } else { escape_for_display(&a.name) }),
+            )
             .collect::<Vec<_>>()
             .join(" <- ")
     }

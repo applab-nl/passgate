@@ -1,10 +1,9 @@
 ---
 source: crates/passgate-domain/src/prompt/tests.rs
-assertion_line: 15
 expression: prompt_for(&req).render()
 ---
 Read 2 secret values:
 • all fields of "AWS" (Test)
 • password of "Github" (Test)
-⌨ bash · Apple · pid 42
+⌨ bash · Apple · com.apple.bash · pid 42
 ↳ claude ← zsh ← Terminal

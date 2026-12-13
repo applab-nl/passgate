@@ -87,8 +87,8 @@ fn d10_identifies_parent_of_peer_over_real_socket() {
     assert!(id.executable.is_absolute(), "{}", id.executable.display());
     assert!(id.ancestors.len() <= MAX_ANCESTORS);
     if let Some(last) = id.ancestors.last() {
-        // Either the chain reached launchd or it was cut at MAX_ANCESTORS.
-        assert!(last.pid == 1 || id.ancestors.len() == MAX_ANCESTORS, "{:?}", id.ancestors);
+        // The farthest end is kept, so the chain always ends at launchd.
+        assert_eq!(last.pid, 1, "{:?}", id.ancestors);
     }
     assert!(id.ancestors.iter().filter(|a| a.pid == 1).count() <= 1);
     // Stable across calls (same requester key, so grants match).

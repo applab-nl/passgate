@@ -1,9 +1,8 @@
 ---
 source: crates/passgate-domain/src/prompt/tests.rs
-assertion_line: 22
 expression: prompt_for(&req).render()
 ---
 Edit "Github" (Test)
 Fields changed (values hidden): password, url
-⌨ bash · Apple · pid 42
+⌨ bash · Apple · com.apple.bash · pid 42
 ↳ claude ← zsh ← Terminal

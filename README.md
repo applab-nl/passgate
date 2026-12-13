@@ -22,10 +22,10 @@ agents / scripts / shells ──> pgate (thin, untrusted) ──unix socket, ver
 - Each request is approved separately. The Touch ID dialog shows the operation, every item, the requesting process with its code signature and pid, and its parent chain:
   ```
   Passgate is trying to read password of "GitHub" (Work)
-  ⌨ zsh · Apple · pid 49953
+  ⌨ zsh · Apple · com.apple.zsh · pid 49953
   ↳ claude ← Terminal
   ```
-  Unsigned requesters are flagged with `⚠️ … · UNSIGNED`. In vault, item and process names, these markers and any look-alike symbols (including emoji) are shown escaped as `\u{…}`, so a name cannot imitate them. Long names are shortened field by field, so the signer, `UNSIGNED`, pid and command are always visible; long paths and commands keep their start and end.
+  Signed requesters always show their verified signing identifier, so a renamed copy of a signed binary cannot pass for another program. Unsigned requesters are flagged with `⚠️ … · UNSIGNED`. A long parent chain keeps its nearest process and its origin (such as `Terminal`) and leaves out the middle, so wrapper processes cannot hide where a request came from. In vault, item and process names, these markers and any look-alike symbols (including emoji) are shown escaped as `\u{…}`, so a name cannot imitate them. Long names are shortened field by field, so the signer, `UNSIGNED`, pid and command are always visible; long paths and commands keep their start and end.
 - **Grants**: after you approve a read, *the same process* may repeat *the same read* without prompting for up to 60 s (configurable from 0 to 300 s). Writes, policy changes, login and logout always prompt.
 - A process that cancels 3 prompts within 60 s is auto-denied for 60 s, so an agent cannot spam you until you tap out of habit.
 - Every decision goes into a tamper-evident audit log (HMAC hash chain). Secret values are never logged.
