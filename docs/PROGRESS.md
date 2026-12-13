@@ -74,4 +74,4 @@ Status per slice (HANDOVER section 10). "Verified" means covered by automated te
 | 13 | `inv13_*`, proto tests, fuzz targets | — |
 
 ## Totals (2026-12-13)
-156 tests pass across the workspace (`cargo nextest run --workspace --exclude upstream-spike --features passgate-daemon/insecure-dev,passgate-cli/insecure-dev`); 3 manual macOS tests are ignored. Clippy is clean with `-D warnings` for both the fake and production feature sets. `cargo deny check` is clean.
+All crates also `cargo check` for x86_64 Linux (the macOS backend compiles empty there). 156 tests pass across the workspace (`cargo nextest run --workspace --exclude upstream-spike --features passgate-daemon/insecure-dev,passgate-cli/insecure-dev`); 3 manual macOS tests are ignored. Clippy is clean with `-D warnings` for both the fake and production feature sets. `cargo deny check` is clean.
