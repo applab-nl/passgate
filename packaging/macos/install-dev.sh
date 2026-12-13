@@ -25,5 +25,14 @@ sudo ditto "$APP" "$INSTALLED"
 sudo install -m 0755 -o root -g wheel "$DIST/pgate" /usr/local/bin/pgate
 
 # Register as the user (not root): the agent runs in the user's session.
-"$INSTALLED/Contents/MacOS/pgated" --register
+# Retry briefly: right after the old job is booted out, launchd can still
+# refuse the same label with "Operation not permitted".
+for attempt in 1 2 3 4 5; do
+  if "$INSTALLED/Contents/MacOS/pgated" --register; then
+    break
+  fi
+  [ "$attempt" = 5 ] && { echo "ERROR: could not register the background agent" >&2; exit 1; }
+  echo "retrying in 2 s..." >&2
+  sleep 2
+done
 echo "Installed. Try: pgate status"
