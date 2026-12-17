@@ -26,8 +26,9 @@ pub struct PromptCancel(Arc<Mutex<State>>);
 
 impl PromptCancel {
     fn lock(&self) -> MutexGuard<'_, State> {
-        // A poisoned lock only means a panic in a callback elsewhere; the
-        // flag and the list are still valid.
+        // Poisoning would need a panic while the lock is held, which this
+        // code never does (callbacks run after it is released). Recover the
+        // inner state either way.
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 

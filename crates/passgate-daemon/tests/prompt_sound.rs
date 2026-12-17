@@ -51,6 +51,20 @@ async fn sound_plays_while_locked_from_unverified_policy() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn sound_plays_from_verified_policy_after_unlock() {
+    let policy = glass().with_grant_ttl(0).unwrap();
+    let h = Harness::start_with(Some(policy)).await;
+    // grant-ttl 0: every get prompts. The first unlocks the daemon; the
+    // second runs with the key and the verified policy in memory.
+    for _ in 0..2 {
+        h.user(UserAction::Approve);
+        value(&h.call(get("pass://Test/Github/password")).await);
+    }
+    assert_eq!(h.sound.plays(), 2);
+    assert_eq!(h.sound.active(), 0);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn sound_stops_when_prompt_answered() {
     let policy = glass().with_prompt_sound_repeat(5).unwrap();
     let h = Harness::start_with(Some(policy)).await;

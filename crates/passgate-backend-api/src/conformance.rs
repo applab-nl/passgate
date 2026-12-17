@@ -81,6 +81,25 @@ pub fn cancel_ends_prompt_with_denial<H: Harness>(h: &H) {
     t.join().expect("canceller");
 }
 
+/// INV-11: cancelling an unlock prompt that is on screen never yields the
+/// key; it ends promptly with a timeout, even if the user would approve later.
+pub fn cancel_ends_unlock_with_denial<H: Harness>(h: &H) {
+    let b = h.fresh();
+    b.enroll().expect("enroll");
+    h.script(&b, UserAction::Approve);
+    h.delay_user(&b, Duration::from_secs(5));
+    let cancel = PromptCancel::default();
+    let canceller = cancel.clone();
+    let t = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(50));
+        canceller.cancel();
+    });
+    let started = std::time::Instant::now();
+    assert_eq!(b.unlock(&prompt(), &cancel).err(), Some(KeyError::Timeout));
+    assert!(started.elapsed() < Duration::from_secs(2), "the unlock ends promptly once cancelled");
+    t.join().expect("canceller");
+}
+
 /// INV-6: the prompt is shown verbatim.
 pub fn shows_prompt_verbatim<H: Harness>(h: &H) {
     let b = h.fresh();
@@ -160,6 +179,7 @@ pub fn run_all<H: Harness>(h: &H) {
     denies_when_user_cancels(h);
     denies_on_timeout(h);
     cancel_ends_prompt_with_denial(h);
+    cancel_ends_unlock_with_denial(h);
     shows_prompt_verbatim(h);
     key_unusable_without_approval(h);
     every_unlock_needs_fresh_approval(h);
