@@ -98,6 +98,21 @@ restart_daemon() {
 
 timed_out_ok() { [[ $RC -eq 3 && $MSG == *"timed out"* && $ELAPSED -ge $((TIMEOUT_SECS - 3)) && $ELAPSED -le $((TIMEOUT_SECS + 10)) ]]; }
 
+# verdict ID AUTO_OK(0|1) "question": always asks the question, records
+# PASS only if the automatic check and the answer both pass, and keeps both
+# halves (plus the exit code, time and daemon message) in the report.
+verdict() {
+    local id=$1 auto=$2 q=$3 human=yes autotxt
+    if [[ $auto -eq 1 ]]; then autotxt="auto ok"; else autotxt="auto FAIL"; fi
+    autotxt="$autotxt (exit $RC, ${ELAPSED}s${MSG:+, $MSG})"
+    if [[ -n $q ]]; then ask "$q" || human=no; fi
+    if [[ $auto -eq 1 && $human == yes ]]; then
+        record "$id" PASS "$autotxt; you: $human"; ok "$id"
+    else
+        record "$id" FAIL "$autotxt; you: $human"; bad "$id"
+    fi
+}
+
 # --- preflight ---------------------------------------------------------------
 
 bold "Passgate manual tests C7-C13: prompt sound"
@@ -121,6 +136,15 @@ info "current policy: grant-ttl=$ORIG_TTL prompt-sound=$ORIG_SOUND prompt-sound-
 info "Turn the volume up. Expect about 10 Touch ID prompts and two 60 s waits."
 pause "Ready?"
 
+bold "Preflight: the test item must be readable (one Touch ID)"
+run_get
+if [[ $RC -ne 0 ]]; then
+    echo "cannot read $REF (exit $RC${MSG:+: $MSG})." >&2
+    echo "Create it, or pass another item: $0 pass://Vault/Item/field" >&2
+    exit 1
+fi
+ok "item readable"
+
 # --- setup -------------------------------------------------------------------
 
 bold "Setup: grants off, sound Glass, play once"
@@ -136,11 +160,7 @@ bold "C7: a prompt plays the sound once"
 info "A Touch ID prompt will appear. Listen, then approve it."
 pause "Listen for the chime."
 run_get
-if [[ $RC -eq 0 ]] && ask "Did you hear Glass exactly once when the prompt appeared?"; then
-    record C7 PASS "chime heard once"; ok "C7"
-else
-    record C7 FAIL "exit $RC; chime not confirmed"; bad "C7"
-fi
+verdict C7 "$([[ $RC -eq 0 ]] && echo 1 || echo 0)" "Did you hear Glass exactly once when the prompt appeared?"
 
 # --- C13 ---------------------------------------------------------------------
 
@@ -150,11 +170,7 @@ info "Approve the next prompt immediately. The script then waits 8 s."
 pause "Get your finger ready."
 run_get
 sleep 8
-if [[ $RC -eq 0 ]] && ask "One chime as the prompt appeared, and none during the 8 s after you approved?"; then
-    record C13 PASS "one chime, silence after"; ok "C13"
-else
-    record C13 FAIL "exit $RC; not confirmed"; bad "C13"
-fi
+verdict C13 "$([[ $RC -eq 0 ]] && echo 1 || echo 0)" "One chime as the prompt appeared, and none during the 8 s after you approved?"
 
 # --- C9 ----------------------------------------------------------------------
 
@@ -163,11 +179,7 @@ info "Wait for TWO chimes (about 5 s apart), then approve. The script then waits
 pause "Start."
 run_get
 sleep 8
-if [[ $RC -eq 0 && $ELAPSED -ge 4 ]] && ask "Chimes about 5 s apart, and none after you approved?"; then
-    record C9 PASS "approved after ${ELAPSED}s, silence after"; ok "C9"
-else
-    record C9 FAIL "exit $RC after ${ELAPSED}s; not confirmed"; bad "C9"
-fi
+verdict C9 "$([[ $RC -eq 0 && $ELAPSED -ge 4 ]] && echo 1 || echo 0)" "Chimes about 5 s apart, and none after you approved?"
 
 # --- C8 + C12 ----------------------------------------------------------------
 
@@ -176,21 +188,13 @@ info "Do NOT touch the prompt. Watch it for about a minute."
 pause "Start."
 run_get
 if timed_out_ok; then ok "timed out after ${ELAPSED}s with exit 3"; else bad "expected exit 3, \"timed out\", ~${TIMEOUT_SECS}s"; fi
-if timed_out_ok && ask "Chime about every 5 s, and at the timeout the dialog closed AND the chiming stopped?"; then
-    record C8 PASS "timeout after ${ELAPSED}s, dialog closed, silence"; ok "C8"
-else
-    record C8 FAIL "exit $RC after ${ELAPSED}s; not confirmed"; bad "C8"
-    ask "Is a Touch ID dialog still on screen?" && info "Cancel it by hand before continuing."
-fi
+verdict C8 "$(timed_out_ok && echo 1 || echo 0)" "Chime about every 5 s, and at the timeout the dialog closed AND the chiming stopped?"
+ask "Is a Touch ID dialog still on screen?" && info "Cancel it by hand before continuing."
 
 bold "C12: the next request after a timeout is served normally"
 info "Approve the next prompt as soon as it appears."
 run_get
-if [[ $RC -eq 0 && $ELAPSED -le 20 ]] && ask "Did the prompt appear right away?"; then
-    record C12a PASS "after C8: served in ${ELAPSED}s"; ok "C12 (after C8)"
-else
-    record C12a FAIL "after C8: exit $RC after ${ELAPSED}s"; bad "C12 (after C8)"
-fi
+verdict C12a "$([[ $RC -eq 0 && $ELAPSED -le 20 ]] && echo 1 || echo 0)" "Did the prompt appear right away (after C8)?"
 
 # --- C10 ---------------------------------------------------------------------
 
@@ -199,11 +203,7 @@ restart_daemon || exit 1
 info "The next prompt unlocks the key. Listen, then approve."
 pause "Start."
 run_get
-if [[ $RC -eq 0 ]] && ask "Did the key-unlock prompt chime?"; then
-    record C10 PASS "unlock prompt chimed"; ok "C10"
-else
-    record C10 FAIL "exit $RC; not confirmed"; bad "C10"
-fi
+verdict C10 "$([[ $RC -eq 0 ]] && echo 1 || echo 0)" "Did the key-unlock prompt chime?"
 
 # --- C11 + C12 ---------------------------------------------------------------
 
@@ -213,21 +213,13 @@ info "Do NOT touch the prompt. Watch whether the dialog itself closes at the tim
 pause "Start."
 run_get
 if timed_out_ok; then ok "timed out after ${ELAPSED}s with exit 3"; else bad "expected exit 3, \"timed out\", ~${TIMEOUT_SECS}s"; fi
-if timed_out_ok && ask "At the timeout, did the key-unlock dialog close by itself AND the chiming stop?"; then
-    record C11 PASS "unlock dialog closed at ${ELAPSED}s"; ok "C11"
-else
-    record C11 FAIL "exit $RC after ${ELAPSED}s; dialog did not close or chime continued"; bad "C11"
-    ask "Is a Touch ID dialog still on screen?" && info "Cancel it by hand before continuing."
-fi
+verdict C11 "$(timed_out_ok && echo 1 || echo 0)" "At the timeout, did the key-unlock dialog close by itself AND the chiming stop?"
+ask "Is a Touch ID dialog still on screen?" && info "Cancel it by hand before continuing."
 
 bold "C12: the next request after an unlock timeout is served normally"
 info "Approve the next prompt as soon as it appears."
 run_get
-if [[ $RC -eq 0 && $ELAPSED -le 20 ]] && ask "Did the prompt appear right away?"; then
-    record C12b PASS "after C11: served in ${ELAPSED}s"; ok "C12 (after C11)"
-else
-    record C12b FAIL "after C11: exit $RC after ${ELAPSED}s"; bad "C12 (after C11)"
-fi
+verdict C12b "$([[ $RC -eq 0 && $ELAPSED -le 20 ]] && echo 1 || echo 0)" "Did the prompt appear right away (after C11)?"
 
 # --- restore and report ------------------------------------------------------
 
