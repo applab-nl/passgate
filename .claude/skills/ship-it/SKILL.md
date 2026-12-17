@@ -149,7 +149,7 @@ Runs when changed paths match `crates/passgate-backend-macos/**`, `crates/passga
 
 Run this while CI is in flight. Build a short checklist from the change and the matching sections of `docs/MANUAL_TESTS.md`:
 
-- Always for backend-macos changes: A0 (`cargo test -p passgate-backend-macos`, then the two `-- --ignored manual_confirm_*` tests, which need a touch / a Cancel).
+- Always for backend-macos changes: A0 (`cargo test -p passgate-backend-macos`, then each `--ignored` manual test **by its full name, one command at a time**: `-- --ignored manual_confirm_shows_prompt_and_approves` (touch), then `-- --ignored manual_confirm_cancel_denies` (Cancel). A shared prefix runs them in parallel: two identical dialogs appear at once and the touch and Cancel land on the wrong tests).
 - Signed-install sections (A1–A6, C, D) when the daemon, CLI, approval path or packaging changed. Their prerequisite is `packaging/macos/build-app.sh && packaging/macos/sign.sh && packaging/macos/install-dev.sh`; `install-dev.sh` needs sudo, so the user runs it in a normal Terminal.
 - E (clean account install) only for `packaging/**` changes to install/uninstall or the launchd plist.
 
