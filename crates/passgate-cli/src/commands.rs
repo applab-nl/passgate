@@ -45,13 +45,13 @@ fn print_policy(json_out: bool, p: &PolicyInfo) {
     if json_out {
         print_json(&policy_json(p));
     } else {
-        println!("grant-ttl     {} s", p.grant_ttl_secs);
-        println!("allow-run     {}", p.allow_run);
-        println!("allow-writes  {}", p.allow_writes);
-        println!("prompt-sound: {}", p.prompt_sound.map_or("off", |s| s.name()));
+        println!("grant-ttl            {} s", p.grant_ttl_secs);
+        println!("allow-run            {}", p.allow_run);
+        println!("allow-writes         {}", p.allow_writes);
+        println!("prompt-sound         {}", p.prompt_sound.map_or("off", |s| s.name()));
         match p.prompt_sound_repeat_secs {
-            0 => println!("prompt-sound-repeat: once"),
-            n => println!("prompt-sound-repeat: every {n} s"),
+            0 => println!("prompt-sound-repeat  once"),
+            n => println!("prompt-sound-repeat  every {n} s"),
         }
     }
 }
