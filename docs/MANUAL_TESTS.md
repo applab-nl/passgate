@@ -97,14 +97,13 @@ Prerequisites: signed build installed (`docs/RELEASING.md`), a **test** account 
 | C5 | Edit `policy.json` by hand (e.g. change ttl), run a `get` | after Touch ID: policy reported tampered, strictest policy in effect; `pgate audit tail` shows a Tampered record |
 | C5b | Copy `policy.json` aside, run `pgate policy set allow-writes false`, copy the old file back, `launchctl kickstart -k gui/$(id -u)/nl.applab.passgate`, then `pgate item delete pass://PassgateTest/Tmp` | after Touch ID: denied (writes disabled), strictest policy in effect; `pgate audit tail` shows `policy file (rolled back)` |
 | C6 | `pgate audit tail -n 20` | records for every step above, no secret values; delete the last line of `audit.log`, run any approved command, then `audit tail` begins with `WARNING:` |
-
-| C7 | `pgate policy set prompt-sound Glass` (Touch ID), then `pgate get pass://PassgateTest/Sample/password` with grants off (`grant-ttl 0`) | the policy change prompts; the next `get` prompt plays Glass once |
+| C7 | After `pgate policy set grant-ttl 0`: `pgate policy set prompt-sound Glass` (Touch ID), then `pgate get pass://PassgateTest/Sample/password` | the policy change prompts; the next `get` prompt plays Glass once |
 | C8 | `pgate policy set prompt-sound-repeat 5`, run a `get`, leave the prompt alone | chime about every 5 s; at 60 s the dialog closes and the chiming stops; `pgate` reports the approval timed out (exit 3) |
 | C9 | As C8, but approve after two chimes | no chime after the approval |
 | C10 | `launchctl kickstart -k gui/$(id -u)/nl.applab.passgate`, then a `get` (first prompt unlocks the key) | the key-unlock prompt chimes too |
 | C11 | As C10, with `prompt-sound-repeat 5`, leave the unlock prompt alone | the key-unlock dialog closes at 60 s and the chiming stops. Apple documents that `invalidate` ends `evaluatePolicy` but not explicitly the `SecKeyCreateDecryptedData` prompt, so this must be observed |
 | C12 | After a timeout (C8 or C11), run another `pgate get` | a new prompt appears promptly (no stuck prompt, `pgated` serves normally) |
-| C13 | With a sound set (repeat 0 or 5), run a `get` and answer the prompt at once | one chime was still heard, and no chime follows the answer |
+| C13 | After `pgate policy set grant-ttl 0`, with a sound set (repeat 0 or 5), run a `get` and answer the prompt at once | one chime was still heard, and no chime follows the answer |
 
 ## D. run, inject, writes (slices 5 and 6)
 
