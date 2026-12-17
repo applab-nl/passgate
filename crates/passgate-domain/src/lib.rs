@@ -17,6 +17,7 @@ pub mod prompt;
 pub mod ratelimit;
 pub mod refs;
 pub mod sanitize;
+pub mod sound;
 pub mod time;
 
 #[cfg(test)]
@@ -33,4 +34,5 @@ pub use policy::{Policy, PolicyError};
 pub use prompt::{ApprovalPrompt, prompt_for};
 pub use ratelimit::CancellationLimiter;
 pub use refs::{ItemRef, RefError};
+pub use sound::{SystemSound, UnknownSound};
 pub use time::Timestamp;

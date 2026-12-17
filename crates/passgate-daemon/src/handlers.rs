@@ -267,6 +267,10 @@ impl Daemon {
     async fn set_policy(&self, change: PolicyChange) -> Response {
         let Some(current) = self.with_key_policy().await else { return denied(DenyReason::InternalError) };
         let next = match change {
+            // Placeholder until the daemon supports the prompt sound settings.
+            PolicyChange::PromptSound(_) | PolicyChange::PromptSoundRepeat(_) => {
+                return err(ErrorCode::BadRequest, "not supported yet");
+            }
             PolicyChange::GrantTtl(s) => Policy::new(s, current.allow_run(), current.allow_writes()),
             PolicyChange::AllowRun(b) => Policy::new(current.grant_ttl().as_secs(), b, current.allow_writes()),
             PolicyChange::AllowWrites(b) => Policy::new(current.grant_ttl().as_secs(), current.allow_run(), b),

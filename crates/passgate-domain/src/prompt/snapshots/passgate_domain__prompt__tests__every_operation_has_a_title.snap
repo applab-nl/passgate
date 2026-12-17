@@ -57,6 +57,22 @@ Enable writes
 ⌨ bash · Apple · com.apple.bash · pid 1
 ↳ claude ← zsh ← Terminal
 ---
+Turn on prompt sound (Glass)
+⌨ bash · Apple · com.apple.bash · pid 1
+↳ claude ← zsh ← Terminal
+---
+Turn off prompt sound
+⌨ bash · Apple · com.apple.bash · pid 1
+↳ claude ← zsh ← Terminal
+---
+Repeat prompt sound every 15 seconds
+⌨ bash · Apple · com.apple.bash · pid 1
+↳ claude ← zsh ← Terminal
+---
+Play prompt sound once
+⌨ bash · Apple · com.apple.bash · pid 1
+↳ claude ← zsh ← Terminal
+---
 Read the Passgate audit log
 ⌨ bash · Apple · com.apple.bash · pid 1
 ↳ claude ← zsh ← Terminal
