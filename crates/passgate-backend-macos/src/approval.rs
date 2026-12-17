@@ -65,6 +65,11 @@ impl ApprovalBackend for MacBackend {
                 &reply,
             );
         }
+        // As in `keyguard::evaluate_access_control`: LocalAuthentication
+        // copies (retains) the block it keeps, so dropping our reference is
+        // safe, and if it releases the block without calling it the
+        // `Sender` is dropped and `recv` fails instead of hanging.
+        drop(reply);
         let outcome = rx.recv();
         drop(ctx);
         if cancel.is_cancelled() {

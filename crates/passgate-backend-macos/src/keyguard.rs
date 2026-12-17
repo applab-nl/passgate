@@ -210,6 +210,12 @@ fn evaluate_access_control(ctx: &LAContext, access: &SecAccessControl, reason: &
     unsafe {
         ctx.evaluateAccessControl_operation_localizedReason_reply(access, UNWRAP_OPERATION, &reason, &reply);
     }
+    // LocalAuthentication copies the block it keeps for the asynchronous
+    // reply (`Block_copy`, a retain for this heap block), so dropping our
+    // reference is safe. Once LocalAuthentication releases its copy, the
+    // block and its `Sender` are dropped, so a reply that never comes ends
+    // `recv` with an error instead of hanging.
+    drop(reply);
     rx.recv()
         .map_err(|_| KeyError::Backend("no reply from LocalAuthentication".into()))?
         .map_err(|e| evaluation_error(e.as_ref().map(|(d, c)| (d.as_str(), *c))))
@@ -348,14 +354,26 @@ impl MacBackend {
     /// Security framework during the decrypt: on hardware, invalidating the
     /// context did not dismiss the dialog `SecKeyCreateDecryptedData` shows,
     /// but it does dismiss one shown by `LAContext` (INV-11). The decrypt
-    /// then runs with the evaluated context and does not prompt again; the
-    /// Secure Enclave still enforces the key's access control on it (INV-2,
-    /// INV-5).
-    fn unwrap_local_key(&self, ctx: &LAContext, reason: &str, blob: &[u8]) -> Result<LocalKey, KeyError> {
+    /// then runs with the evaluated context and is expected not to prompt
+    /// again (pending hardware verification, `MANUAL_TESTS` A1); the Secure
+    /// Enclave still enforces the key's access control on it (INV-2, INV-5).
+    fn unwrap_local_key(
+        &self,
+        ctx: &LAContext,
+        reason: &str,
+        blob: &[u8],
+        cancel: &PromptCancel,
+    ) -> Result<LocalKey, KeyError> {
         // Looking up the key reference does not prompt: the access control
         // guards use of the private key, not the reference.
         let access = key_access_control(&*self.load_key(ctx, true)?)?;
         evaluate_access_control(ctx, &access, reason)?;
+        if cancel.is_cancelled() {
+            // A cancel that landed after the evaluation: do not start the
+            // Security-owned operation, whose dialog (should one appear)
+            // `invalidate` cannot dismiss (INV-11).
+            return Err(KeyError::Timeout);
+        }
         // Look the key up again with the context that now holds the
         // biometric authorisation, the order Apple documents ("after
         // successful access control evaluation, the LAContext can be used
@@ -410,7 +428,7 @@ impl KeyGuard for MacBackend {
         }
         let text = crate::dialog_text(prompt);
         let ctx = fresh_context(&text, cancel);
-        let result = self.unwrap_local_key(&ctx, &text, &blob);
+        let result = self.unwrap_local_key(&ctx, &text, &blob, cancel);
         drop(ctx);
         if cancel.is_cancelled() {
             // The invalidated context makes the LocalAuthentication and
