@@ -4,6 +4,8 @@
 use passgate_domain::ApprovalPrompt;
 use thiserror::Error;
 
+use crate::cancel::PromptCancel;
+
 /// Why an approval did not succeed. Every variant means "deny" (INV-11).
 #[derive(Debug, Error, Clone, PartialEq, Eq)]
 pub enum ApprovalError {
@@ -28,7 +30,10 @@ pub enum ApprovalError {
 /// report success without a fresh user action for this very call.
 pub trait ApprovalBackend: Send + Sync {
     /// Blocks until the user confirmed or refused `prompt`.
-    fn confirm(&self, prompt: &ApprovalPrompt) -> Result<(), ApprovalError>;
+    ///
+    /// When `cancel` is cancelled the dialog must be dismissed and the call
+    /// must return [`ApprovalError::Timeout`], never success (INV-11).
+    fn confirm(&self, prompt: &ApprovalPrompt, cancel: &PromptCancel) -> Result<(), ApprovalError>;
 
     /// Short backend name for `pgate status`.
     fn name(&self) -> &'static str;

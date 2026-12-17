@@ -22,7 +22,7 @@ block2.workspace = true
 objc2-core-foundation = { workspace = true, features = ["std", "CFBase", "CFString", "CFData", "CFDictionary", "CFNumber", "CFError"] }
 objc2-foundation = { workspace = true, features = ["std", "NSString", "NSError", "NSObject"] }
 objc2-security = { workspace = true, features = ["std", "CSCommon", "SecBase", "SecCode", "SecStaticCode", "SecRequirement", "SecKey", "SecItem", "SecAccessControl"] }
-objc2-local-authentication = { workspace = true, features = ["std", "block2", "LAContext", "LAError"] }
+objc2-local-authentication = { workspace = true, features = ["std", "block2", "objc2-security", "LAContext", "LAError"] }
 objc2-service-management = { workspace = true, features = ["std", "objc2", "objc2-foundation", "SMAppService"] }
 
 [target.'cfg(target_os = "macos")'.dev-dependencies]

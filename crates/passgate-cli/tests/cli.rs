@@ -38,6 +38,7 @@ impl Env {
             vault: Arc::new(passgate_testkit::FakeVault::seeded(key_cell.clone())),
             key_cell,
             clock: Arc::new(SystemClock::default()),
+            sound: Arc::new(passgate_daemon::NoSound),
         };
         let daemon = Arc::new(Daemon::new(c, dir.path(), true).unwrap());
         let socket = dir.path().join("pgated.sock");
@@ -252,9 +253,36 @@ fn writes_take_values_from_stdin_only() {
 }
 
 #[test]
+fn policy_prompt_sound_settings() {
+    let e = Env::start();
+    e.pgate()
+        .args(["policy", "show"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("prompt-sound         off"))
+        .stdout(predicate::str::contains("prompt-sound-repeat  once"));
+    let bad = e.pgate().args(["policy", "set", "prompt-sound", "nope"]).assert().code(8);
+    let err = String::from_utf8(bad.get_output().stderr.clone()).unwrap();
+    assert!(err.contains("Glass") && err.contains("Basso") && err.contains("off"), "{err}");
+    e.pgate().args(["policy", "set", "prompt-sound-repeat", "3"]).assert().code(8);
+    e.user("approve");
+    e.pgate()
+        .args(["policy", "set", "prompt-sound", "glass"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("prompt-sound         Glass"));
+    e.user("approve");
+    e.pgate()
+        .args(["policy", "set", "prompt-sound-repeat", "15"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("prompt-sound-repeat  every 15 s"));
+}
+
+#[test]
 fn policy_and_audit() {
     let e = Env::start();
-    e.pgate().args(["policy", "show"]).assert().success().stdout(predicate::str::contains("grant-ttl     60 s"));
+    e.pgate().args(["policy", "show"]).assert().success().stdout(predicate::str::contains("grant-ttl            60 s"));
     e.user("cancel");
     e.pgate().args(["policy", "set", "grant-ttl", "120"]).assert().code(3);
     e.user("approve");

@@ -11,14 +11,14 @@ use std::process::Command;
 
 use passgate_backend_api::{
     ApprovalBackend, ApprovalError, DaemonVerifier, IdentifyError, KeyError, KeyGuard, PeerIdentifier, PeerInfo,
-    VerifyError,
+    PromptCancel, VerifyError,
 };
 use passgate_domain::identity::MAX_ANCESTORS;
 use passgate_domain::{ApprovalPrompt, CodeSignature};
 
 use crate::approval::map_la_error;
 use crate::codesign::{NEVER, code_signature_for_pid};
-use crate::keyguard::{WRAPPED_LEN, map_key_error};
+use crate::keyguard::{WRAPPED_LEN, evaluation_error, map_key_error};
 use crate::{
     MacBackend, MacConfig, MacDaemonVerifier, MacPeerIdentifier, WRAPPED_FILE, daemon_requirement, verify_own_signature,
 };
@@ -187,14 +187,14 @@ fn inv2_unlock_without_enrolment_or_with_corrupt_blob() {
     let dir = tempfile::tempdir().unwrap();
     let b = test_backend(dir.path());
     assert!(!b.is_enrolled());
-    assert_eq!(b.unlock(&prompt()).err(), Some(KeyError::NotEnrolled));
+    assert_eq!(b.unlock(&prompt(), &PromptCancel::default()).err(), Some(KeyError::NotEnrolled));
     std::fs::write(dir.path().join(WRAPPED_FILE), b"garbage").unwrap();
     assert!(b.is_enrolled());
-    assert_eq!(b.unlock(&prompt()).err(), Some(KeyError::Corrupt));
+    assert_eq!(b.unlock(&prompt(), &PromptCancel::default()).err(), Some(KeyError::Corrupt));
     let mut blob = vec![0u8; WRAPPED_LEN];
     blob[0] = 0x05;
     std::fs::write(dir.path().join(WRAPPED_FILE), &blob).unwrap();
-    assert_eq!(b.unlock(&prompt()).err(), Some(KeyError::Corrupt));
+    assert_eq!(b.unlock(&prompt(), &PromptCancel::default()).err(), Some(KeyError::Corrupt));
 }
 
 #[test]
@@ -247,6 +247,22 @@ fn inv11_error_mapping() {
     assert!(matches!(map_key_error("Other", 1, true), KeyError::Backend(_)));
 }
 
+/// INV-11: every failed key access-control evaluation is a denial; a user
+/// cancel or failed match reads as "not approved", anything else
+/// (unavailable biometry, operation not allowed) as a backend error.
+#[test]
+fn inv11_access_control_evaluation_errors() {
+    let la = "com.apple.LocalAuthentication";
+    for code in [-1, -2, -3, -4, -9] {
+        assert_eq!(evaluation_error(Some((la, code))), KeyError::Cancelled);
+    }
+    for code in [-5, -6, -7, -8, -10, -1004, -1009] {
+        assert!(matches!(evaluation_error(Some((la, code))), KeyError::Backend(_)), "LAError {code}");
+    }
+    assert_eq!(evaluation_error(Some(("NSOSStatusErrorDomain", -25_293))), KeyError::Invalidated);
+    assert!(matches!(evaluation_error(None), KeyError::Backend(_)));
+}
+
 // ---- Manual checks (need a signed build with entitlements and a finger).
 // Run with `cargo test -p passgate-backend-macos -- --ignored` from a build
 // signed as described in docs/MANUAL_TESTS.md ("macOS backend").
@@ -257,7 +273,7 @@ fn inv11_error_mapping() {
 #[ignore = "needs a finger"]
 fn manual_confirm_shows_prompt_and_approves() {
     let dir = tempfile::tempdir().unwrap();
-    test_backend(dir.path()).confirm(&prompt()).expect("approve with your finger");
+    test_backend(dir.path()).confirm(&prompt(), &PromptCancel::default()).expect("approve with your finger");
 }
 
 /// INV-1: press Cancel in the dialog. Expected: Cancelled.
@@ -265,7 +281,25 @@ fn manual_confirm_shows_prompt_and_approves() {
 #[ignore = "needs a human to press Cancel"]
 fn manual_confirm_cancel_denies() {
     let dir = tempfile::tempdir().unwrap();
-    assert_eq!(test_backend(dir.path()).confirm(&prompt()), Err(ApprovalError::Cancelled));
+    assert_eq!(test_backend(dir.path()).confirm(&prompt(), &PromptCancel::default()), Err(ApprovalError::Cancelled));
+}
+
+/// INV-11: a cancelled prompt is dismissed and denied. Do not touch the
+/// dialog. Expected: it closes by itself after about 3 s and the test passes.
+#[test]
+#[ignore = "needs a human to watch the dialog"]
+fn manual_confirm_cancel_dismisses_dialog() {
+    let dir = tempfile::tempdir().unwrap();
+    let cancel = PromptCancel::default();
+    let c = cancel.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_secs(3));
+        c.cancel();
+    });
+    let start = std::time::Instant::now();
+    let result = test_backend(dir.path()).confirm(&prompt(), &cancel);
+    assert_eq!(result, Err(ApprovalError::Timeout));
+    assert!(start.elapsed() < std::time::Duration::from_secs(10), "dialog was not dismissed: {:?}", start.elapsed());
 }
 
 /// INV-2/INV-5: enrol, unlock twice (two dialogs), cancel a third time.
@@ -277,11 +311,11 @@ fn manual_enroll_unlock_cancel_destroy() {
     config.key_tag = "nl.applab.passgate.test-key".into();
     let b = MacBackend::new(config);
     let k = b.enroll().expect("enroll");
-    assert!(b.unlock(&prompt()).expect("approve (1)").ct_eq(&k));
-    assert!(b.unlock(&prompt()).expect("approve (2), a second dialog must appear").ct_eq(&k));
-    assert_eq!(b.unlock(&prompt()).err(), Some(KeyError::Cancelled), "press Cancel");
+    assert!(b.unlock(&prompt(), &PromptCancel::default()).expect("approve (1)").ct_eq(&k));
+    assert!(b.unlock(&prompt(), &PromptCancel::default()).expect("approve (2), a second dialog must appear").ct_eq(&k));
+    assert_eq!(b.unlock(&prompt(), &PromptCancel::default()).err(), Some(KeyError::Cancelled), "press Cancel");
     b.destroy().expect("destroy");
-    assert_eq!(b.unlock(&prompt()).err(), Some(KeyError::NotEnrolled));
+    assert_eq!(b.unlock(&prompt(), &PromptCancel::default()).err(), Some(KeyError::NotEnrolled));
 }
 
 /// INV-10: the policy generation is stored as exactly 8 big-endian bytes.

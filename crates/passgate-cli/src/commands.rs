@@ -8,7 +8,7 @@ use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 
 use passgate_domain::refs::ItemRef;
-use passgate_domain::{ItemKind, PolicyChange};
+use passgate_domain::{ItemKind, Policy, PolicyChange, SystemSound};
 use passgate_proto::{FieldChange, NewItem, PolicyInfo, Request, ResolvePurpose, Response, SecretValue, paths};
 use serde_json::json;
 use zeroize::Zeroizing;
@@ -43,14 +43,24 @@ fn print_json(v: &serde_json::Value) {
 
 fn print_policy(json_out: bool, p: &PolicyInfo) {
     if json_out {
-        print_json(
-            &json!({"grant_ttl_secs": p.grant_ttl_secs, "allow_run": p.allow_run, "allow_writes": p.allow_writes}),
-        );
+        print_json(&policy_json(p));
     } else {
-        println!("grant-ttl     {} s", p.grant_ttl_secs);
-        println!("allow-run     {}", p.allow_run);
-        println!("allow-writes  {}", p.allow_writes);
+        println!("grant-ttl            {} s", p.grant_ttl_secs);
+        println!("allow-run            {}", p.allow_run);
+        println!("allow-writes         {}", p.allow_writes);
+        println!("prompt-sound         {}", p.prompt_sound.map_or("off", |s| s.name()));
+        match p.prompt_sound_repeat_secs {
+            0 => println!("prompt-sound-repeat  once"),
+            n => println!("prompt-sound-repeat  every {n} s"),
+        }
     }
+}
+
+fn policy_json(p: &PolicyInfo) -> serde_json::Value {
+    json!({
+        "grant_ttl_secs": p.grant_ttl_secs, "allow_run": p.allow_run, "allow_writes": p.allow_writes,
+        "prompt_sound": p.prompt_sound.map(SystemSound::name), "prompt_sound_repeat_secs": p.prompt_sound_repeat_secs,
+    })
 }
 
 /// Writes a secret to stdout (the only place secrets go).
@@ -92,7 +102,7 @@ pub async fn run(cli: Cli) -> Result<(), Failure> {
                     print_json(&json!({
                         "daemon_version": s.daemon_version, "backend": s.backend, "logged_in": s.logged_in,
                         "unlocked": s.unlocked, "grants": s.grants,
-                        "policy": {"grant_ttl_secs": s.policy.grant_ttl_secs, "allow_run": s.policy.allow_run, "allow_writes": s.policy.allow_writes},
+                        "policy": policy_json(&s.policy),
                     }));
                 } else {
                     println!("daemon        pgated {} (verified)", s.daemon_version);
@@ -222,7 +232,25 @@ pub async fn run(cli: Cli) -> Result<(), Failure> {
                 ),
                 "allow-run" => PolicyChange::AllowRun(bool_of(&value)?),
                 "allow-writes" => PolicyChange::AllowWrites(bool_of(&value)?),
-                _ => return Err(Failure::bad_request("unknown setting; use grant-ttl, allow-run or allow-writes")),
+                "prompt-sound" => PolicyChange::PromptSound(if value.eq_ignore_ascii_case("off") {
+                    None
+                } else {
+                    Some(value.parse::<SystemSound>().map_err(|e| Failure::bad_request(format!("{e}; or off")))?)
+                }),
+                "prompt-sound-repeat" => {
+                    let secs =
+                        value.parse::<u64>().ok().filter(|s| Policy::default().with_prompt_sound_repeat(*s).is_ok());
+                    PolicyChange::PromptSoundRepeat(
+                        secs.ok_or_else(|| {
+                            Failure::bad_request("prompt-sound-repeat expects 0 (once) or 5..55 seconds")
+                        })?,
+                    )
+                }
+                _ => {
+                    return Err(Failure::bad_request(
+                        "unknown setting; use grant-ttl, allow-run, allow-writes, prompt-sound or prompt-sound-repeat",
+                    ));
+                }
             };
             match call(&socket, Request::PolicySet(change)).await? {
                 Response::Policy(p) => print_policy(j, &p),

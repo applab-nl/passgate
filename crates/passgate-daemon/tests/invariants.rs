@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use common::*;
 use passgate_backend_fake::UserAction;
-use passgate_domain::{ItemKind, ItemRef, Policy, PolicyChange};
+use passgate_domain::{ItemKind, ItemRef, Policy, PolicyChange, SystemSound};
 use passgate_proto::{DaemonMsg, ErrorCode, FieldChange, NewItem, Request, ResolvePurpose, Response, SecretValue};
 use passgate_testkit::canary::{AWS_SECRET, GITHUB_PASSWORD};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -175,6 +175,40 @@ async fn inv10_policy_change_requires_fresh_approval() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn inv10_prompt_sound_change_requires_fresh_approval() {
+    let h = Harness::start().await;
+    h.user(UserAction::Cancel);
+    assert!(is_denied(&h.call(Request::PolicySet(PolicyChange::PromptSound(Some(SystemSound::Glass)))).await));
+    h.user(UserAction::Approve);
+    h.call(Request::PolicySet(PolicyChange::PromptSound(Some(SystemSound::Glass)))).await;
+    let Response::Policy(p) = h.call(Request::PolicyShow).await else { panic!() };
+    assert_eq!(p.prompt_sound, Some(SystemSound::Glass));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn policy_set_keeps_other_fields() {
+    let h = Harness::start().await;
+    h.user(UserAction::Approve);
+    h.call(Request::PolicySet(PolicyChange::PromptSound(Some(SystemSound::Glass)))).await;
+    h.user(UserAction::Approve);
+    h.call(Request::PolicySet(PolicyChange::PromptSoundRepeat(15))).await;
+    h.user(UserAction::Approve);
+    h.call(Request::PolicySet(PolicyChange::GrantTtl(30))).await;
+    let Response::Policy(p) = h.call(Request::PolicyShow).await else { panic!() };
+    assert_eq!(p.grant_ttl_secs, 30);
+    assert_eq!(p.prompt_sound, Some(SystemSound::Glass));
+    assert_eq!(p.prompt_sound_repeat_secs, 15);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn policy_set_rejects_repeat_out_of_range_without_prompting() {
+    let h = Harness::start().await;
+    let r = h.call(Request::PolicySet(PolicyChange::PromptSoundRepeat(3))).await;
+    assert!(matches!(r, Response::Error { code: ErrorCode::BadRequest, .. }));
+    assert_eq!(h.prompts(), 0);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn inv10_forged_policy_file_falls_back_to_strictest() {
     let h = Harness::start_with(Some(Policy::new(60, false, false).unwrap())).await;
     let path = h.state_dir().join("policy.json");
@@ -251,6 +285,20 @@ async fn inv11_backend_error_denies() {
     std::fs::write(h.state_dir().join("fake/local.key.wrapped"), b"corrupt-blob-xxxxxxxxxxxx").unwrap();
     h.user(UserAction::Approve);
     assert!(is_denied(&h.call(get("pass://Test/Github/password")).await));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn inv11_timeout_dismisses_prompt_and_denies() {
+    let h = Harness::start_with_timeout(None, Duration::from_millis(300)).await;
+    h.backend.set_delay(Duration::from_secs(5));
+    h.user(UserAction::Approve); // would approve, but too late
+    let r = h.call(get("pass://Test/Github/password")).await;
+    assert!(
+        matches!(&r, Response::Error { code: ErrorCode::Denied, message } if message == "approval timed out"),
+        "{r:?}"
+    );
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert_eq!(h.backend.cancellations(), 1);
 }
 
 #[tokio::test(flavor = "multi_thread")]

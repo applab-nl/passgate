@@ -9,6 +9,7 @@ use proptest::prelude::*;
 use crate::identity::{CodeSignature, ProcessIdentity, ProcessSummary};
 use crate::operation::{AccessRequest, ItemKind, MaskedDiff, Operation, PolicyChange, RequestId};
 use crate::refs::ItemRef;
+use crate::sound::SystemSound;
 use crate::time::Timestamp;
 
 pub fn r(s: &str) -> ItemRef {
@@ -62,6 +63,9 @@ pub fn arb_operation() -> impl Strategy<Value = Operation> {
         Just(Operation::Logout),
         Just(Operation::ReadAudit),
         (0u64..400).prop_map(|s| Operation::ChangePolicy { change: PolicyChange::GrantTtl(s) }),
+        proptest::option::of(proptest::sample::select(SystemSound::ALL.to_vec()))
+            .prop_map(|s| Operation::ChangePolicy { change: PolicyChange::PromptSound(s) }),
+        (0u64..70).prop_map(|s| Operation::ChangePolicy { change: PolicyChange::PromptSoundRepeat(s) }),
     ]
 }
 

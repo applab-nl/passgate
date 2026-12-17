@@ -12,7 +12,7 @@
 mod skeleton {
     use passgate_backend_api::{
         ApprovalBackend, ApprovalError, DaemonVerifier, IdentifyError, KeyError, KeyGuard, LocalKey, PeerIdentifier,
-        PeerInfo, VerifyError,
+        PeerInfo, PromptCancel, VerifyError,
     };
     use passgate_domain::{ApprovalPrompt, ProcessIdentity};
 
@@ -20,7 +20,7 @@ mod skeleton {
     pub struct LinuxBackend;
 
     impl ApprovalBackend for LinuxBackend {
-        fn confirm(&self, _prompt: &ApprovalPrompt) -> Result<(), ApprovalError> {
+        fn confirm(&self, _prompt: &ApprovalPrompt, _cancel: &PromptCancel) -> Result<(), ApprovalError> {
             // TODO: polkit action `nl.applab.passgate.approve` with the
             // daemon-built message; the session agent authenticates via fprintd.
             Err(ApprovalError::Unavailable("Linux approval backend not implemented".into()))
@@ -42,7 +42,7 @@ mod skeleton {
             // optionally seal the key with the TPM (systemd-creds / tss-esapi).
             Err(KeyError::Backend("not implemented".into()))
         }
-        fn unlock(&self, _prompt: &ApprovalPrompt) -> Result<LocalKey, KeyError> {
+        fn unlock(&self, _prompt: &ApprovalPrompt, _cancel: &PromptCancel) -> Result<LocalKey, KeyError> {
             Err(KeyError::Backend("not implemented".into()))
         }
         fn destroy(&self) -> Result<(), KeyError> {

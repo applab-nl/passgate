@@ -7,7 +7,7 @@ use block2::RcBlock;
 use objc2::runtime::Bool;
 use objc2_foundation::{NSError, NSString};
 use objc2_local_authentication::LAPolicy;
-use passgate_backend_api::{ApprovalBackend, ApprovalError};
+use passgate_backend_api::{ApprovalBackend, ApprovalError, PromptCancel};
 use passgate_domain::ApprovalPrompt;
 
 use crate::MacBackend;
@@ -34,10 +34,11 @@ pub(crate) fn map_la_error(domain: &str, code: isize) -> ApprovalError {
 impl ApprovalBackend for MacBackend {
     /// Shows `prompt.render()` verbatim in the OS Touch ID dialog and blocks
     /// until the user answers. Biometry only (no passcode fallback), no reuse
-    /// of an earlier match: every call needs a fresh finger.
-    fn confirm(&self, prompt: &ApprovalPrompt) -> Result<(), ApprovalError> {
+    /// of an earlier match: every call needs a fresh finger. Cancelling
+    /// `cancel` dismisses the dialog and ends the call with a timeout.
+    fn confirm(&self, prompt: &ApprovalPrompt, cancel: &PromptCancel) -> Result<(), ApprovalError> {
         let text = crate::dialog_text(prompt);
-        let ctx = fresh_context(&text);
+        let ctx = fresh_context(&text, cancel);
         let reason = NSString::from_str(&text);
         let (tx, rx) = mpsc::channel::<Result<(), (String, isize)>>();
         let reply = RcBlock::new(move |ok: Bool, err: *mut NSError| {
@@ -64,9 +65,21 @@ impl ApprovalBackend for MacBackend {
                 &reply,
             );
         }
-        let outcome = rx.recv().map_err(|_| ApprovalError::Backend("no reply from LocalAuthentication".into()))?;
+        // As in `keyguard::evaluate_access_control`: LocalAuthentication
+        // copies (retains) the block it keeps, so dropping our reference is
+        // safe, and if it releases the block without calling it the
+        // `Sender` is dropped and `recv` fails instead of hanging.
+        drop(reply);
+        let outcome = rx.recv();
         drop(ctx);
-        outcome.map_err(|(domain, code)| map_la_error(&domain, code))
+        if cancel.is_cancelled() {
+            // Whatever LocalAuthentication answered (normally appCancel or
+            // invalidContext), a cancelled prompt is a timeout (INV-11).
+            return Err(ApprovalError::Timeout);
+        }
+        outcome
+            .map_err(|_| ApprovalError::Backend("no reply from LocalAuthentication".into()))?
+            .map_err(|(domain, code)| map_la_error(&domain, code))
     }
 
     fn name(&self) -> &'static str {

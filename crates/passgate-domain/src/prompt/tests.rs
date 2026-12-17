@@ -7,6 +7,7 @@ use proptest::prelude::*;
 use super::*;
 use crate::identity::CodeSignature;
 use crate::operation::{ItemKind, MaskedDiff, PolicyChange};
+use crate::sound::SystemSound;
 use crate::test_support::*;
 
 #[test]
@@ -38,6 +39,10 @@ fn every_operation_has_a_title() {
         Operation::ChangePolicy { change: PolicyChange::GrantTtl(30) },
         Operation::ChangePolicy { change: PolicyChange::AllowRun(false) },
         Operation::ChangePolicy { change: PolicyChange::AllowWrites(true) },
+        Operation::ChangePolicy { change: PolicyChange::PromptSound(Some(SystemSound::Glass)) },
+        Operation::ChangePolicy { change: PolicyChange::PromptSound(None) },
+        Operation::ChangePolicy { change: PolicyChange::PromptSoundRepeat(15) },
+        Operation::ChangePolicy { change: PolicyChange::PromptSoundRepeat(0) },
         Operation::ReadAudit,
     ];
     let rendered: Vec<String> = ops.into_iter().map(|op| prompt_for(&request(1, identity(1), op)).render()).collect();

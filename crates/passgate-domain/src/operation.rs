@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use crate::grants::Scope;
 use crate::identity::ProcessIdentity;
 use crate::refs::ItemRef;
+use crate::sound::SystemSound;
 use crate::time::Timestamp;
 
 /// Unique id of one request; an approval is bound to exactly one (INV-5).
@@ -50,6 +51,10 @@ pub enum PolicyChange {
     AllowRun(bool),
     /// Enable or disable writes.
     AllowWrites(bool),
+    /// Turn the prompt sound on with this sound, or off.
+    PromptSound(Option<SystemSound>),
+    /// Repeat interval of the prompt sound in seconds; zero plays it once.
+    PromptSoundRepeat(u64),
 }
 
 /// Everything a client may ask the daemon to do (besides `status`).

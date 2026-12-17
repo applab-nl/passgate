@@ -2,7 +2,7 @@
 //! Message types. Every struct denies unknown fields.
 
 use passgate_domain::refs::ItemRef;
-use passgate_domain::{ItemKind, PolicyChange};
+use passgate_domain::{ItemKind, PolicyChange, SystemSound};
 use serde::{Deserialize, Serialize};
 
 use crate::secret::SecretValue;
@@ -238,6 +238,10 @@ pub struct PolicyInfo {
     pub allow_run: bool,
     /// Writes enabled.
     pub allow_writes: bool,
+    /// Sound played while an approval prompt is visible; `None` is silent.
+    pub prompt_sound: Option<SystemSound>,
+    /// Prompt sound repeat interval in seconds; 0 plays it once.
+    pub prompt_sound_repeat_secs: u64,
 }
 
 /// Stable error codes; `pgate` maps them to exit codes.

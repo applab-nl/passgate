@@ -23,6 +23,10 @@ impl Harness for FakeHarness {
         b.script(a);
     }
 
+    fn delay_user(&self, b: &FakeBackend, d: std::time::Duration) {
+        b.set_delay(d);
+    }
+
     fn transplant_wrapped_key(&self, from: &FakeBackend, to: &FakeBackend) {
         std::fs::copy(from.wrapped_path(), to.wrapped_path()).unwrap();
     }
@@ -42,11 +46,11 @@ fn control_file_and_default_deny() {
     let d = tempfile::tempdir().unwrap();
     let b = FakeBackend::new(d.path()).unwrap();
     let p = passgate_domain::ApprovalPrompt { title: "t".into(), body_lines: vec![] };
-    assert!(b.confirm(&p).is_err(), "no script, no control file: deny");
+    assert!(b.confirm(&p, &PromptCancel::default()).is_err(), "no script, no control file: deny");
     std::fs::write(d.path().join(APPROVAL_CONTROL_FILE), "approve\n").unwrap();
-    assert!(b.confirm(&p).is_ok());
+    assert!(b.confirm(&p, &PromptCancel::default()).is_ok());
     std::fs::write(d.path().join(APPROVAL_CONTROL_FILE), "ignore").unwrap();
-    assert_eq!(b.confirm(&p), Err(passgate_backend_api::ApprovalError::Timeout));
+    assert_eq!(b.confirm(&p, &PromptCancel::default()), Err(passgate_backend_api::ApprovalError::Timeout));
     assert!(std::fs::read_to_string(d.path().join(PROMPT_LOG_FILE)).unwrap().contains("t\n---"));
     assert!(!b.is_production());
 }

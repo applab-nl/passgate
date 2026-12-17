@@ -154,6 +154,10 @@ fn title_for(op: &Operation) -> String {
             PolicyChange::GrantTtl(s) => format!("Change grant lifetime to {s} seconds"),
             PolicyChange::AllowRun(b) => format!("{} run and inject", if *b { "Enable" } else { "Disable" }),
             PolicyChange::AllowWrites(b) => format!("{} writes", if *b { "Enable" } else { "Disable" }),
+            PolicyChange::PromptSound(Some(s)) => format!("Turn on prompt sound ({})", s.name()),
+            PolicyChange::PromptSound(None) => "Turn off prompt sound".to_owned(),
+            PolicyChange::PromptSoundRepeat(0) => "Play prompt sound once".to_owned(),
+            PolicyChange::PromptSoundRepeat(s) => format!("Repeat prompt sound every {s} seconds"),
         },
         Operation::ReadAudit => "Read the Passgate audit log".to_owned(),
     };

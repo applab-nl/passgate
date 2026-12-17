@@ -3,7 +3,8 @@
 //!
 //! Features: [`conn`] (IPC), peer identification (via the backend),
 //! [`access`] (decisions, approvals, grants, key lifetime), [`handlers`]
-//! (vault operations), [`policy_store`], [`audit`].
+//! (vault operations), [`policy_store`], [`audit`], and the optional
+//! prompt sound ([`SoundPlayer`]).
 
 pub mod access;
 pub mod audit;
@@ -11,7 +12,14 @@ pub mod clock;
 pub mod conn;
 pub mod handlers;
 pub mod policy_store;
+mod sound;
 pub mod store;
+
+#[cfg(target_os = "macos")]
+pub use sound::AfplayPlayer;
+#[cfg(any(test, feature = "insecure-dev"))]
+pub use sound::RecordingPlayer;
+pub use sound::{NoSound, SoundGuard, SoundPlayer};
 
 use std::os::fd::AsFd;
 use std::path::Path;
@@ -54,6 +62,8 @@ pub struct Components {
     pub key_cell: KeyCell,
     /// Time.
     pub clock: Arc<dyn Clock>,
+    /// Plays the prompt sound (notification only; never affects a decision).
+    pub sound: Arc<dyn SoundPlayer>,
 }
 
 /// Mutable daemon state.
@@ -80,6 +90,8 @@ pub struct Daemon {
     pub(crate) active: AtomicUsize,
     next_request: AtomicU64,
     insecure: bool,
+    /// Time the user has to answer a prompt; [`APPROVAL_TIMEOUT`] by default.
+    pub(crate) approval_timeout: Duration,
 }
 
 impl Daemon {
@@ -106,7 +118,17 @@ impl Daemon {
             waiting: AtomicUsize::new(0),
             active: AtomicUsize::new(0),
             next_request: AtomicU64::new(1),
+            approval_timeout: APPROVAL_TIMEOUT,
         })
+    }
+
+    /// Sets the time the user has to answer a prompt (default
+    /// [`APPROVAL_TIMEOUT`]). When it runs out the prompt is dismissed and
+    /// the request denied (INV-11).
+    #[must_use]
+    pub fn with_approval_timeout(mut self, d: Duration) -> Self {
+        self.approval_timeout = d;
+        self
     }
 
     pub(crate) fn next_request_id(&self) -> passgate_domain::RequestId {

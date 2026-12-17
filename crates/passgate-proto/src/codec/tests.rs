@@ -4,6 +4,7 @@ use passgate_domain::{ItemKind, PolicyChange};
 use proptest::prelude::*;
 
 use super::*;
+use crate::PROTOCOL_VERSION;
 use crate::messages::*;
 use crate::secret::SecretValue;
 
@@ -46,7 +47,13 @@ fn all_client_msgs() -> Vec<ClientMsg> {
 }
 
 fn all_daemon_msgs() -> Vec<DaemonMsg> {
-    let policy = PolicyInfo { grant_ttl_secs: 60, allow_run: true, allow_writes: false };
+    let policy = PolicyInfo {
+        grant_ttl_secs: 60,
+        allow_run: true,
+        allow_writes: false,
+        prompt_sound: None,
+        prompt_sound_repeat_secs: 0,
+    };
     vec![
         DaemonMsg::Progress("waiting".into()),
         DaemonMsg::Prompt { kind: PromptKind::Totp, message: "code".into() },
@@ -104,17 +111,18 @@ fn cbor(v: &ciborium::Value) -> Vec<u8> {
 fn inv13_rejects_wrong_version() {
     use ciborium::Value;
     let payload = cbor(&Value::Map(vec![
-        (Value::Text("v".into()), Value::Integer(2.into())),
+        (Value::Text("v".into()), Value::Integer((PROTOCOL_VERSION + 1).into())),
         (Value::Text("msg".into()), Value::Text("Status".into())),
     ]));
-    assert!(matches!(decode::<ClientMsg>(&payload), Err(FrameError::WrongVersion(2))));
+    assert!(matches!(decode::<ClientMsg>(&payload), Err(FrameError::WrongVersion(v)) if v == PROTOCOL_VERSION + 1));
 }
 
 #[test]
 fn inv13_rejects_unknown_fields_and_variants() {
     use ciborium::Value;
     let env = |msg: Value, extra: bool| {
-        let mut m = vec![(Value::Text("v".into()), Value::Integer(1.into())), (Value::Text("msg".into()), msg)];
+        let mut m =
+            vec![(Value::Text("v".into()), Value::Integer(PROTOCOL_VERSION.into())), (Value::Text("msg".into()), msg)];
         if extra {
             m.push((Value::Text("x".into()), Value::Bool(true)));
         }
@@ -161,8 +169,10 @@ fn inv13_rejects_invalid_reference_on_the_wire() {
             Value::Map(vec![(Value::Text("reference".into()), Value::Text("pass://a/b\u{202E}/c".into()))]),
         )]),
     )]);
-    let payload =
-        cbor(&Value::Map(vec![(Value::Text("v".into()), Value::Integer(1.into())), (Value::Text("msg".into()), get)]));
+    let payload = cbor(&Value::Map(vec![
+        (Value::Text("v".into()), Value::Integer(PROTOCOL_VERSION.into())),
+        (Value::Text("msg".into()), get),
+    ]));
     assert!(matches!(decode::<ClientMsg>(&payload), Err(FrameError::Malformed)));
 }
 

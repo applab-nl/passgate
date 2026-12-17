@@ -8,7 +8,7 @@
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
-use passgate_backend_api::{ApprovalError, KeyError, LocalKey};
+use passgate_backend_api::{ApprovalError, KeyError, LocalKey, PromptCancel};
 use passgate_domain::{
     AccessRequest, AllowVia, ApprovalPrompt, ApprovalTicket, AuditEvent, AuditOutcome, Decision, DenyReason, Policy,
     evaluate, grant_after_approval,
@@ -18,6 +18,7 @@ use tracing::{info, warn};
 use crate::Daemon;
 use crate::conn::Conn;
 use crate::policy_store::{Loaded, strictest};
+use crate::sound::start_alert;
 
 /// Maximum buffered audit events while locked.
 const MAX_PENDING_AUDIT: usize = 10_000;
@@ -192,22 +193,44 @@ impl Daemon {
         Ok(())
     }
 
+    /// Shows the prompt and waits for the answer, at most
+    /// `approval_timeout`. On every exit (answer, error, timeout, or this
+    /// future being dropped) the prompt sound stops and an unanswered dialog
+    /// is dismissed.
     async fn run_backend(&self, prompt: &ApprovalPrompt, mode: ApprovalMode) -> Result<Option<LocalKey>, DenyReason> {
         let prompt = prompt.clone();
+        let cancel = PromptCancel::default();
+        let backend_cancel = cancel.clone();
+        let mut dismiss = DismissOnDrop(Some(cancel));
+        // Notification only: the sound never feeds into the decision. While
+        // locked the policy is the unverified file, which at worst makes a
+        // noise or keeps quiet.
+        let policy = self.precheck_policy().await;
+        let _alert =
+            policy.prompt_sound().map(|s| start_alert(Arc::clone(&self.c.sound), s, policy.prompt_sound_repeat()));
         let task = match mode {
             ApprovalMode::UnlockKey => {
                 let keys = Arc::clone(&self.c.keys);
-                tokio::task::spawn_blocking(move || keys.unlock(&prompt).map(Some).map_err(map_key_err))
+                tokio::task::spawn_blocking(move || {
+                    keys.unlock(&prompt, &backend_cancel).map(Some).map_err(map_key_err)
+                })
             }
             ApprovalMode::ConfirmOnly => {
                 let approval = Arc::clone(&self.c.approval);
-                tokio::task::spawn_blocking(move || approval.confirm(&prompt).map(|()| None).map_err(map_approval_err))
+                tokio::task::spawn_blocking(move || {
+                    approval.confirm(&prompt, &backend_cancel).map(|()| None).map_err(map_approval_err)
+                })
             }
         };
-        match tokio::time::timeout(crate::APPROVAL_TIMEOUT, task).await {
-            Ok(Ok(r)) => r,
+        match tokio::time::timeout(self.approval_timeout, task).await {
+            Ok(Ok(r)) => {
+                // Answered: the dialog is gone already.
+                dismiss.0 = None;
+                r
+            }
             Ok(Err(_join)) => Err(DenyReason::InternalError),
-            // The blocking call keeps running; its late result is dropped.
+            // `dismiss` dismisses the dialog on return; the blocking call
+            // then ends with a denial, and any late result is dropped (INV-11).
             Err(_) => Err(DenyReason::Timeout),
         }
     }
@@ -304,7 +327,18 @@ impl Daemon {
     }
 }
 
-#[allow(clippy::needless_pass_by_value)] // used with map_err
+/// Dismisses the prompt when dropped unless disarmed, so a prompt is never
+/// left on screen for a request that timed out or was abandoned (INV-11).
+struct DismissOnDrop(Option<PromptCancel>);
+
+impl Drop for DismissOnDrop {
+    fn drop(&mut self) {
+        if let Some(c) = self.0.take() {
+            c.cancel();
+        }
+    }
+}
+
 /// Low-value audit events that may be evicted from a full buffer.
 fn is_evictable(e: &AuditEvent) -> bool {
     matches!(e.outcome, AuditOutcome::Denied { .. } | AuditOutcome::GrantsExpired { .. })
@@ -343,5 +377,25 @@ fn map_approval_err(e: ApprovalError) -> DenyReason {
         ApprovalError::Cancelled => DenyReason::NotApproved,
         ApprovalError::Timeout => DenyReason::Timeout,
         _ => DenyReason::InternalError,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use passgate_backend_api::PromptCancel;
+
+    use super::DismissOnDrop;
+
+    #[test]
+    fn inv11_abandoned_prompt_is_dismissed_on_drop() {
+        let cancel = PromptCancel::default();
+        drop(DismissOnDrop(Some(cancel.clone())));
+        assert!(cancel.is_cancelled());
+        // Disarmed the way run_backend does once the backend answered.
+        let answered = PromptCancel::default();
+        let mut guard = DismissOnDrop(Some(answered.clone()));
+        guard.0 = None;
+        drop(guard);
+        assert!(!answered.is_cancelled());
     }
 }

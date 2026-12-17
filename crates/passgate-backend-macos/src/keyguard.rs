@@ -4,14 +4,17 @@
 use std::fs;
 use std::io;
 use std::ptr;
+use std::sync::mpsc;
 
+use block2::RcBlock;
 use objc2::rc::Retained;
-use objc2_core_foundation::{CFData, CFError, CFRetained, CFString, CFType};
-use objc2_foundation::NSString;
-use objc2_local_authentication::LAContext;
+use objc2::runtime::Bool;
+use objc2_core_foundation::{CFData, CFDictionary, CFError, CFRetained, CFString, CFType};
+use objc2_foundation::{NSError, NSString};
+use objc2_local_authentication::{LAAccessControlOperation, LAContext};
 use objc2_security::{SecAccessControl, SecAccessControlCreateFlags, SecItemCopyMatching, SecItemDelete, SecKey};
 use passgate_backend_api::key::LOCAL_KEY_LEN;
-use passgate_backend_api::{KeyError, KeyGuard, LocalKey};
+use passgate_backend_api::{KeyError, KeyGuard, LocalKey, PromptCancel};
 use passgate_domain::ApprovalPrompt;
 use zeroize::Zeroizing;
 
@@ -82,19 +85,140 @@ fn io_error(op: &str, e: &io::Error) -> KeyError {
 
 /// A fresh `LAContext` showing `reason`, with no reuse of an earlier Touch
 /// ID match (INV-5) and no passcode fallback button.
-pub(crate) fn fresh_context(reason: &str) -> Retained<LAContext> {
+///
+/// The context is invalidated when `cancel` is cancelled, which dismisses
+/// its Touch ID dialog (INV-11). This is registered before the context is
+/// returned, so a cancel that arrives before the dialog is shown leaves an
+/// invalidated context whose evaluation fails at once.
+pub(crate) fn fresh_context(reason: &str, cancel: &PromptCancel) -> Retained<LAContext> {
     let reason = NSString::from_str(reason);
     let empty = NSString::from_str("");
     #[allow(unsafe_code)]
     // SAFETY: plain Objective-C message sends on a freshly created, owned
     // LAContext with valid NSString arguments.
-    unsafe {
+    let ctx = unsafe {
         let ctx = LAContext::new();
         ctx.setLocalizedReason(&reason);
         ctx.setTouchIDAuthenticationAllowableReuseDuration(0.0);
         ctx.setLocalizedFallbackTitle(Some(&empty));
         ctx
+    };
+    let canceller = Canceller(ctx.clone());
+    cancel.on_cancel(move || canceller.invalidate());
+    ctx
+}
+
+/// A reference to an `LAContext`, moved to whichever thread cancels the
+/// prompt.
+struct Canceller(Retained<LAContext>);
+
+#[allow(unsafe_code)]
+// SAFETY: `LAContext` is not a main-thread-only class, and the only thing
+// done with it on the other thread is `invalidate`, which Apple documents
+// as the way to end an evaluation that is in progress, that is, while
+// another thread is blocked waiting for its reply; invalidating twice has
+// no effect. Retain and release (cloning and dropping the `Retained`) are
+// thread-safe for every Objective-C object.
+unsafe impl Send for Canceller {}
+
+impl Canceller {
+    /// Ends the evaluation; the pending call fails with `LAErrorAppCancel`
+    /// (or `LAErrorInvalidContext` if it had not started yet).
+    // A method, not a field access in the closure: a closure that used
+    // `self.0` directly would capture the non-`Send` field alone.
+    fn invalidate(&self) {
+        #[allow(unsafe_code)]
+        // SAFETY: plain message send on a valid, retained LAContext; see the
+        // `Send` impl above for why this is fine on any thread.
+        unsafe {
+            self.0.invalidate();
+        }
     }
+}
+
+/// The operation the unwrap performs with the Secure Enclave key, for
+/// `evaluateAccessControl`.
+///
+/// ECIES decryption with a Secure Enclave key is an ECDH key exchange inside
+/// the enclave (the KDF and AES-GCM run in the Security framework). An access
+/// control created with `privateKeyUsage` only has constraints for sign,
+/// key exchange (`ock`), KEM decapsulation, attest and delete, not for
+/// decrypt (`od`); `UseKeyDecrypt` is refused with "ACL operation is not
+/// allowed: 'od'". See ADR 0014.
+const UNWRAP_OPERATION: LAAccessControlOperation = LAAccessControlOperation::UseKeyKeyExchange;
+
+/// The access control of the Secure Enclave key, read from the key itself so
+/// it cannot drift from what `create_key` set.
+fn key_access_control(key: &SecKey) -> Result<CFRetained<SecAccessControl>, KeyError> {
+    let c = ffi::sec();
+    #[allow(unsafe_code)]
+    // SAFETY: `key` is a valid SecKey; "Copy" function, the returned
+    // dictionary is owned by the `CFRetained`.
+    let attrs = unsafe { key.attributes() }.ok_or_else(|| KeyError::Backend("no key attributes".into()))?;
+    #[allow(unsafe_code)]
+    // SAFETY: SecKeyCopyAttributes returns a dictionary keyed by CFString
+    // attribute names with CFType values; the value type is checked with a
+    // downcast below.
+    let attrs: &CFDictionary<CFString, CFType> = unsafe { attrs.cast_unchecked() };
+    attrs
+        .get(c.access_control)
+        .and_then(|v| v.downcast::<SecAccessControl>().ok())
+        .ok_or_else(|| KeyError::Backend("Secure Enclave key has no access control".into()))
+}
+
+/// The denial for a failed `evaluateAccessControl`, from its `NSError`
+/// (domain and code), or `None` if it reported failure without one.
+pub(crate) fn evaluation_error(err: Option<(&str, isize)>) -> KeyError {
+    match err {
+        Some((domain, code)) => match map_key_error(domain, code, true) {
+            KeyError::Backend(m) => KeyError::Backend(format!("evaluate key access control: {m}")),
+            other => other,
+        },
+        None => KeyError::Backend("evaluate key access control: failed without error".into()),
+    }
+}
+
+/// Shows the Touch ID dialog with `reason` for the use of `access` and
+/// blocks until it is answered or the context is invalidated. On success
+/// `ctx` authorises the key operation.
+fn evaluate_access_control(ctx: &LAContext, access: &SecAccessControl, reason: &str) -> Result<(), KeyError> {
+    // LocalAuthentication throws an Objective-C exception for an empty
+    // reason; refuse instead.
+    if reason.is_empty() {
+        return Err(KeyError::Backend("empty approval prompt".into()));
+    }
+    let reason = NSString::from_str(reason);
+    let (tx, rx) = mpsc::channel::<Result<(), Option<(String, isize)>>>();
+    let reply = RcBlock::new(move |ok: Bool, err: *mut NSError| {
+        let outcome = if ok.as_bool() {
+            Ok(())
+        } else {
+            #[allow(unsafe_code)]
+            // SAFETY: LocalAuthentication passes either nil or a valid
+            // NSError that lives for the duration of the callback.
+            let err = unsafe { err.as_ref() };
+            Err(err.map(|e| (e.domain().to_string(), e.code())))
+        };
+        // The receiver only disappears if the caller already returned.
+        let _ = tx.send(outcome);
+    });
+    #[allow(unsafe_code)]
+    // SAFETY: valid context, access control, operation and non-empty reason
+    // (checked above); the reply block only captures
+    // an `mpsc::Sender`, which is `Send`, so it may run on
+    // LocalAuthentication's private queue.
+    unsafe {
+        ctx.evaluateAccessControl_operation_localizedReason_reply(access, UNWRAP_OPERATION, &reason, &reply);
+    }
+    // LocalAuthentication copies the block it keeps for the asynchronous
+    // reply (`Block_copy`, a retain for this heap block), so dropping our
+    // reference is safe. Once LocalAuthentication releases its copy, the
+    // block and its `Sender` are dropped, so a reply that never comes ends
+    // `recv` with an error instead of hanging.
+    drop(reply);
+    rx.recv()
+        .map_err(|_| KeyError::Backend("no reply from LocalAuthentication".into()))?
+        .map_err(|e| evaluation_error(e.as_ref().map(|(d, c)| (d.as_str(), *c))))
 }
 
 impl MacBackend {
@@ -162,8 +286,8 @@ impl MacBackend {
             .ok_or_else(|| cf_error("create Secure Enclave key", err, false))
     }
 
-    /// Looks up the Secure Enclave private key, bound to `ctx` so its use
-    /// shows the daemon's prompt.
+    /// Looks up the Secure Enclave private key, bound to `ctx` so its use is
+    /// authorised by that context.
     fn load_key(&self, ctx: &LAContext, wrapped_exists: bool) -> Result<CFRetained<SecKey>, KeyError> {
         let c = ffi::sec();
         let tag = CFData::from_bytes(self.config.key_tag.as_bytes());
@@ -222,6 +346,57 @@ impl MacBackend {
         write_atomic(&self.config.state_dir, WRAPPED_FILE, &blob).map_err(|e| io_error("write wrapped key", &e))?;
         Ok(local)
     }
+
+    /// Unwraps `blob` with the Secure Enclave key, authorised through `ctx`.
+    ///
+    /// The Touch ID dialog is shown by `LocalAuthentication`
+    /// (`evaluateAccessControl` on the key's own access control), not by the
+    /// Security framework during the decrypt: on hardware, invalidating the
+    /// context did not dismiss the dialog `SecKeyCreateDecryptedData` shows,
+    /// but it does dismiss one shown by `LAContext` (INV-11). The decrypt
+    /// then runs with the evaluated context and is expected not to prompt
+    /// again (pending hardware verification, `MANUAL_TESTS` A1); the Secure
+    /// Enclave still enforces the key's access control on it (INV-2, INV-5).
+    fn unwrap_local_key(
+        &self,
+        ctx: &LAContext,
+        reason: &str,
+        blob: &[u8],
+        cancel: &PromptCancel,
+    ) -> Result<LocalKey, KeyError> {
+        // Looking up the key reference does not prompt: the access control
+        // guards use of the private key, not the reference.
+        let access = key_access_control(&*self.load_key(ctx, true)?)?;
+        evaluate_access_control(ctx, &access, reason)?;
+        if cancel.is_cancelled() {
+            // A cancel that landed after the evaluation: do not start the
+            // Security-owned operation, whose dialog (should one appear)
+            // `invalidate` cannot dismiss (INV-11).
+            return Err(KeyError::Timeout);
+        }
+        // Look the key up again with the context that now holds the
+        // biometric authorisation, the order Apple documents ("after
+        // successful access control evaluation, the LAContext can be used
+        // with keychain operations").
+        let key = self.load_key(ctx, true)?;
+        let c = ffi::sec();
+        let ciphertext = CFData::from_bytes(blob);
+        let mut err: *mut CFError = ptr::null_mut();
+        #[allow(unsafe_code)]
+        // SAFETY: valid private key, algorithm constant, data and out pointer.
+        let plain = unsafe { key.decrypted_data(c.ecies, &ciphertext, &raw mut err) }
+            .ok_or_else(|| cf_error("unwrap local key", err, true))?;
+        let mut bytes = Zeroizing::new([0u8; LOCAL_KEY_LEN]);
+        if plain.len() != LOCAL_KEY_LEN {
+            return Err(KeyError::Corrupt);
+        }
+        #[allow(unsafe_code)]
+        // SAFETY: `plain` is an immutable CFData we own; nothing mutates it
+        // while the borrowed slice is alive.
+        bytes.copy_from_slice(unsafe { plain.as_bytes_unchecked() });
+        drop(plain);
+        Ok(LocalKey::from_bytes(*bytes))
+    }
 }
 
 impl KeyGuard for MacBackend {
@@ -242,7 +417,7 @@ impl KeyGuard for MacBackend {
         result
     }
 
-    fn unlock(&self, prompt: &ApprovalPrompt) -> Result<LocalKey, KeyError> {
+    fn unlock(&self, prompt: &ApprovalPrompt, cancel: &PromptCancel) -> Result<LocalKey, KeyError> {
         let blob = match fs::read(self.wrapped_path()) {
             Ok(b) => b,
             Err(e) if e.kind() == io::ErrorKind::NotFound => return Err(KeyError::NotEnrolled),
@@ -252,27 +427,18 @@ impl KeyGuard for MacBackend {
             return Err(KeyError::Corrupt);
         }
         let text = crate::dialog_text(prompt);
-        let ctx = fresh_context(&text);
-        let key = self.load_key(&ctx, true)?;
-        let c = ffi::sec();
-        let ciphertext = CFData::from_bytes(&blob);
-        let mut err: *mut CFError = ptr::null_mut();
-        // Blocks while the OS shows Touch ID with the daemon's text.
-        #[allow(unsafe_code)]
-        // SAFETY: valid private key, algorithm constant, data and out pointer.
-        let plain = unsafe { key.decrypted_data(c.ecies, &ciphertext, &raw mut err) }
-            .ok_or_else(|| cf_error("unwrap local key", err, true))?;
-        let mut bytes = Zeroizing::new([0u8; LOCAL_KEY_LEN]);
-        if plain.len() != LOCAL_KEY_LEN {
-            return Err(KeyError::Corrupt);
-        }
-        #[allow(unsafe_code)]
-        // SAFETY: `plain` is an immutable CFData we own; nothing mutates it
-        // while the borrowed slice is alive.
-        bytes.copy_from_slice(unsafe { plain.as_bytes_unchecked() });
-        drop(plain);
+        let ctx = fresh_context(&text, cancel);
+        let result = self.unwrap_local_key(&ctx, &text, &blob, cancel);
         drop(ctx);
-        Ok(LocalKey::from_bytes(*bytes))
+        if cancel.is_cancelled() {
+            // The invalidated context makes the LocalAuthentication and
+            // Security calls fail with
+            // codes that would otherwise read as "cancelled" or "key
+            // invalidated"; a timed-out unlock is a timeout, and never
+            // yields the key (INV-11).
+            return Err(KeyError::Timeout);
+        }
+        result
     }
 
     fn destroy(&self) -> Result<(), KeyError> {
