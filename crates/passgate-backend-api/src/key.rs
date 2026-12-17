@@ -9,6 +9,8 @@ use rand::RngCore;
 use thiserror::Error;
 use zeroize::Zeroizing;
 
+use crate::cancel::PromptCancel;
+
 /// Length of the local key in bytes.
 pub const LOCAL_KEY_LEN: usize = 32;
 
@@ -91,7 +93,10 @@ pub trait KeyGuard: Send + Sync {
 
     /// Unwraps the local key. Must require a fresh biometric confirmation
     /// showing `prompt` for every call (no reuse window).
-    fn unlock(&self, prompt: &ApprovalPrompt) -> Result<LocalKey, KeyError>;
+    ///
+    /// When `cancel` is cancelled the dialog must be dismissed and the call
+    /// must return [`KeyError::Timeout`], never the key (INV-11).
+    fn unlock(&self, prompt: &ApprovalPrompt, cancel: &PromptCancel) -> Result<LocalKey, KeyError>;
 
     /// Deletes the hardware key, the wrapped key and the policy generation.
     fn destroy(&self) -> Result<(), KeyError>;

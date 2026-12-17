@@ -288,6 +288,16 @@ async fn inv11_backend_error_denies() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn inv11_timeout_dismisses_prompt_and_denies() {
+    let h = Harness::start_with_timeout(None, Duration::from_millis(300)).await;
+    h.backend.set_delay(Duration::from_secs(5));
+    h.user(UserAction::Approve); // would approve, but too late
+    assert!(is_denied(&h.call(get("pass://Test/Github/password")).await));
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert_eq!(h.backend.cancellations(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn inv12_audit_records_decisions_and_detects_tampering() {
     let h = Harness::start().await;
     h.user(UserAction::Cancel);

@@ -11,7 +11,7 @@ use objc2_foundation::NSString;
 use objc2_local_authentication::LAContext;
 use objc2_security::{SecAccessControl, SecAccessControlCreateFlags, SecItemCopyMatching, SecItemDelete, SecKey};
 use passgate_backend_api::key::LOCAL_KEY_LEN;
-use passgate_backend_api::{KeyError, KeyGuard, LocalKey};
+use passgate_backend_api::{KeyError, KeyGuard, LocalKey, PromptCancel};
 use passgate_domain::ApprovalPrompt;
 use zeroize::Zeroizing;
 
@@ -82,18 +82,54 @@ fn io_error(op: &str, e: &io::Error) -> KeyError {
 
 /// A fresh `LAContext` showing `reason`, with no reuse of an earlier Touch
 /// ID match (INV-5) and no passcode fallback button.
-pub(crate) fn fresh_context(reason: &str) -> Retained<LAContext> {
+///
+/// The context is invalidated when `cancel` is cancelled, which dismisses
+/// its Touch ID dialog (INV-11). This is registered before the context is
+/// returned, so a cancel that arrives before the dialog is shown leaves an
+/// invalidated context whose evaluation fails at once.
+pub(crate) fn fresh_context(reason: &str, cancel: &PromptCancel) -> Retained<LAContext> {
     let reason = NSString::from_str(reason);
     let empty = NSString::from_str("");
     #[allow(unsafe_code)]
     // SAFETY: plain Objective-C message sends on a freshly created, owned
     // LAContext with valid NSString arguments.
-    unsafe {
+    let ctx = unsafe {
         let ctx = LAContext::new();
         ctx.setLocalizedReason(&reason);
         ctx.setTouchIDAuthenticationAllowableReuseDuration(0.0);
         ctx.setLocalizedFallbackTitle(Some(&empty));
         ctx
+    };
+    let canceller = Canceller(ctx.clone());
+    cancel.on_cancel(move || canceller.invalidate());
+    ctx
+}
+
+/// A reference to an `LAContext`, moved to whichever thread cancels the
+/// prompt.
+struct Canceller(Retained<LAContext>);
+
+#[allow(unsafe_code)]
+// SAFETY: `LAContext` is not a main-thread-only class, and the only thing
+// done with it on the other thread is `invalidate`, which Apple documents
+// as the way to end an evaluation that is in progress, that is, while
+// another thread is blocked waiting for its reply; invalidating twice has
+// no effect. Retain and release (cloning and dropping the `Retained`) are
+// thread-safe for every Objective-C object.
+unsafe impl Send for Canceller {}
+
+impl Canceller {
+    /// Ends the evaluation; the pending call fails with `LAErrorAppCancel`
+    /// (or `LAErrorInvalidContext` if it had not started yet).
+    // A method, not a field access in the closure: a closure that used
+    // `self.0` directly would capture the non-`Send` field alone.
+    fn invalidate(&self) {
+        #[allow(unsafe_code)]
+        // SAFETY: plain message send on a valid, retained LAContext; see the
+        // `Send` impl above for why this is fine on any thread.
+        unsafe {
+            self.0.invalidate();
+        }
     }
 }
 
@@ -222,6 +258,30 @@ impl MacBackend {
         write_atomic(&self.config.state_dir, WRAPPED_FILE, &blob).map_err(|e| io_error("write wrapped key", &e))?;
         Ok(local)
     }
+
+    /// Unwraps `blob` with the Secure Enclave key, authorised through `ctx`
+    /// (this is where the Touch ID dialog is shown).
+    fn unwrap_local_key(&self, ctx: &LAContext, blob: &[u8]) -> Result<LocalKey, KeyError> {
+        let key = self.load_key(ctx, true)?;
+        let c = ffi::sec();
+        let ciphertext = CFData::from_bytes(blob);
+        let mut err: *mut CFError = ptr::null_mut();
+        // Blocks while the OS shows Touch ID with the daemon's text.
+        #[allow(unsafe_code)]
+        // SAFETY: valid private key, algorithm constant, data and out pointer.
+        let plain = unsafe { key.decrypted_data(c.ecies, &ciphertext, &raw mut err) }
+            .ok_or_else(|| cf_error("unwrap local key", err, true))?;
+        let mut bytes = Zeroizing::new([0u8; LOCAL_KEY_LEN]);
+        if plain.len() != LOCAL_KEY_LEN {
+            return Err(KeyError::Corrupt);
+        }
+        #[allow(unsafe_code)]
+        // SAFETY: `plain` is an immutable CFData we own; nothing mutates it
+        // while the borrowed slice is alive.
+        bytes.copy_from_slice(unsafe { plain.as_bytes_unchecked() });
+        drop(plain);
+        Ok(LocalKey::from_bytes(*bytes))
+    }
 }
 
 impl KeyGuard for MacBackend {
@@ -242,7 +302,7 @@ impl KeyGuard for MacBackend {
         result
     }
 
-    fn unlock(&self, prompt: &ApprovalPrompt) -> Result<LocalKey, KeyError> {
+    fn unlock(&self, prompt: &ApprovalPrompt, cancel: &PromptCancel) -> Result<LocalKey, KeyError> {
         let blob = match fs::read(self.wrapped_path()) {
             Ok(b) => b,
             Err(e) if e.kind() == io::ErrorKind::NotFound => return Err(KeyError::NotEnrolled),
@@ -252,27 +312,17 @@ impl KeyGuard for MacBackend {
             return Err(KeyError::Corrupt);
         }
         let text = crate::dialog_text(prompt);
-        let ctx = fresh_context(&text);
-        let key = self.load_key(&ctx, true)?;
-        let c = ffi::sec();
-        let ciphertext = CFData::from_bytes(&blob);
-        let mut err: *mut CFError = ptr::null_mut();
-        // Blocks while the OS shows Touch ID with the daemon's text.
-        #[allow(unsafe_code)]
-        // SAFETY: valid private key, algorithm constant, data and out pointer.
-        let plain = unsafe { key.decrypted_data(c.ecies, &ciphertext, &raw mut err) }
-            .ok_or_else(|| cf_error("unwrap local key", err, true))?;
-        let mut bytes = Zeroizing::new([0u8; LOCAL_KEY_LEN]);
-        if plain.len() != LOCAL_KEY_LEN {
-            return Err(KeyError::Corrupt);
-        }
-        #[allow(unsafe_code)]
-        // SAFETY: `plain` is an immutable CFData we own; nothing mutates it
-        // while the borrowed slice is alive.
-        bytes.copy_from_slice(unsafe { plain.as_bytes_unchecked() });
-        drop(plain);
+        let ctx = fresh_context(&text, cancel);
+        let result = self.unwrap_local_key(&ctx, &blob);
         drop(ctx);
-        Ok(LocalKey::from_bytes(*bytes))
+        if cancel.is_cancelled() {
+            // The invalidated context makes the Security calls fail with
+            // codes that would otherwise read as "cancelled" or "key
+            // invalidated"; a timed-out unlock is a timeout, and never
+            // yields the key (INV-11).
+            return Err(KeyError::Timeout);
+        }
+        result
     }
 
     fn destroy(&self) -> Result<(), KeyError> {

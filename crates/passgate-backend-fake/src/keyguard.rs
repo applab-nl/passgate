@@ -3,7 +3,7 @@ use std::fs;
 
 use aes_gcm::aead::{Aead, KeyInit};
 use aes_gcm::{Aes256Gcm, Nonce};
-use passgate_backend_api::{ApprovalError, KeyError, KeyGuard, LocalKey};
+use passgate_backend_api::{ApprovalError, KeyError, KeyGuard, LocalKey, PromptCancel};
 use passgate_domain::ApprovalPrompt;
 use rand::RngCore;
 use zeroize::Zeroizing;
@@ -48,11 +48,11 @@ impl KeyGuard for FakeBackend {
         Ok(local)
     }
 
-    fn unlock(&self, prompt: &ApprovalPrompt) -> Result<LocalKey, KeyError> {
+    fn unlock(&self, prompt: &ApprovalPrompt, cancel: &PromptCancel) -> Result<LocalKey, KeyError> {
         if !self.is_enrolled() {
             return Err(KeyError::NotEnrolled);
         }
-        self.ask(prompt).map_err(|e| match e {
+        self.ask(prompt, cancel).map_err(|e| match e {
             ApprovalError::Timeout => KeyError::Timeout,
             ApprovalError::Cancelled => KeyError::Cancelled,
             other => KeyError::Backend(other.to_string()),

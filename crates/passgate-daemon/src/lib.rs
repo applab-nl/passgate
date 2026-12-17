@@ -80,6 +80,8 @@ pub struct Daemon {
     pub(crate) active: AtomicUsize,
     next_request: AtomicU64,
     insecure: bool,
+    /// Time the user has to answer a prompt; [`APPROVAL_TIMEOUT`] by default.
+    pub(crate) approval_timeout: Duration,
 }
 
 impl Daemon {
@@ -106,7 +108,17 @@ impl Daemon {
             waiting: AtomicUsize::new(0),
             active: AtomicUsize::new(0),
             next_request: AtomicU64::new(1),
+            approval_timeout: APPROVAL_TIMEOUT,
         })
+    }
+
+    /// Sets the time the user has to answer a prompt (default
+    /// [`APPROVAL_TIMEOUT`]). When it runs out the prompt is dismissed and
+    /// the request denied (INV-11).
+    #[must_use]
+    pub fn with_approval_timeout(mut self, d: Duration) -> Self {
+        self.approval_timeout = d;
+        self
     }
 
     pub(crate) fn next_request_id(&self) -> passgate_domain::RequestId {

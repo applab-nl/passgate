@@ -11,7 +11,7 @@ use std::process::Command;
 
 use passgate_backend_api::{
     ApprovalBackend, ApprovalError, DaemonVerifier, IdentifyError, KeyError, KeyGuard, PeerIdentifier, PeerInfo,
-    VerifyError,
+    PromptCancel, VerifyError,
 };
 use passgate_domain::identity::MAX_ANCESTORS;
 use passgate_domain::{ApprovalPrompt, CodeSignature};
@@ -187,14 +187,14 @@ fn inv2_unlock_without_enrolment_or_with_corrupt_blob() {
     let dir = tempfile::tempdir().unwrap();
     let b = test_backend(dir.path());
     assert!(!b.is_enrolled());
-    assert_eq!(b.unlock(&prompt()).err(), Some(KeyError::NotEnrolled));
+    assert_eq!(b.unlock(&prompt(), &PromptCancel::default()).err(), Some(KeyError::NotEnrolled));
     std::fs::write(dir.path().join(WRAPPED_FILE), b"garbage").unwrap();
     assert!(b.is_enrolled());
-    assert_eq!(b.unlock(&prompt()).err(), Some(KeyError::Corrupt));
+    assert_eq!(b.unlock(&prompt(), &PromptCancel::default()).err(), Some(KeyError::Corrupt));
     let mut blob = vec![0u8; WRAPPED_LEN];
     blob[0] = 0x05;
     std::fs::write(dir.path().join(WRAPPED_FILE), &blob).unwrap();
-    assert_eq!(b.unlock(&prompt()).err(), Some(KeyError::Corrupt));
+    assert_eq!(b.unlock(&prompt(), &PromptCancel::default()).err(), Some(KeyError::Corrupt));
 }
 
 #[test]
@@ -257,7 +257,7 @@ fn inv11_error_mapping() {
 #[ignore = "needs a finger"]
 fn manual_confirm_shows_prompt_and_approves() {
     let dir = tempfile::tempdir().unwrap();
-    test_backend(dir.path()).confirm(&prompt()).expect("approve with your finger");
+    test_backend(dir.path()).confirm(&prompt(), &PromptCancel::default()).expect("approve with your finger");
 }
 
 /// INV-1: press Cancel in the dialog. Expected: Cancelled.
@@ -265,7 +265,7 @@ fn manual_confirm_shows_prompt_and_approves() {
 #[ignore = "needs a human to press Cancel"]
 fn manual_confirm_cancel_denies() {
     let dir = tempfile::tempdir().unwrap();
-    assert_eq!(test_backend(dir.path()).confirm(&prompt()), Err(ApprovalError::Cancelled));
+    assert_eq!(test_backend(dir.path()).confirm(&prompt(), &PromptCancel::default()), Err(ApprovalError::Cancelled));
 }
 
 /// INV-2/INV-5: enrol, unlock twice (two dialogs), cancel a third time.
@@ -277,11 +277,11 @@ fn manual_enroll_unlock_cancel_destroy() {
     config.key_tag = "nl.applab.passgate.test-key".into();
     let b = MacBackend::new(config);
     let k = b.enroll().expect("enroll");
-    assert!(b.unlock(&prompt()).expect("approve (1)").ct_eq(&k));
-    assert!(b.unlock(&prompt()).expect("approve (2), a second dialog must appear").ct_eq(&k));
-    assert_eq!(b.unlock(&prompt()).err(), Some(KeyError::Cancelled), "press Cancel");
+    assert!(b.unlock(&prompt(), &PromptCancel::default()).expect("approve (1)").ct_eq(&k));
+    assert!(b.unlock(&prompt(), &PromptCancel::default()).expect("approve (2), a second dialog must appear").ct_eq(&k));
+    assert_eq!(b.unlock(&prompt(), &PromptCancel::default()).err(), Some(KeyError::Cancelled), "press Cancel");
     b.destroy().expect("destroy");
-    assert_eq!(b.unlock(&prompt()).err(), Some(KeyError::NotEnrolled));
+    assert_eq!(b.unlock(&prompt(), &PromptCancel::default()).err(), Some(KeyError::NotEnrolled));
 }
 
 /// INV-10: the policy generation is stored as exactly 8 big-endian bytes.

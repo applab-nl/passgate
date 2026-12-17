@@ -38,6 +38,7 @@ pub struct Harness {
     pub vault: Arc<FakeVault>,
     pub daemon: Arc<Daemon>,
     who: Arc<Mutex<Result<ProcessIdentity, IdentifyError>>>,
+    approval_timeout: Duration,
 }
 
 impl Harness {
@@ -47,6 +48,11 @@ impl Harness {
 
     /// `policy: None` leaves no policy file (simulates deletion).
     pub async fn start_with(policy: Option<Policy>) -> Self {
+        Self::start_with_timeout(policy, passgate_daemon::APPROVAL_TIMEOUT).await
+    }
+
+    /// Like [`Harness::start_with`], with approvals timing out after `d`.
+    pub async fn start_with_timeout(policy: Option<Policy>, d: Duration) -> Self {
         let dir = tempfile::tempdir().unwrap();
         let backend = FakeBackend::new(&dir.path().join("fake")).unwrap();
         let key = backend.enroll().unwrap();
@@ -55,8 +61,8 @@ impl Harness {
         }
         drop(key);
         let who = Arc::new(Mutex::new(Ok(identity(100))));
-        let (socket, vault, clock, daemon) = Self::spawn_daemon(dir.path(), &backend, &who, "pgated.sock");
-        Self { dir, socket, backend, clock, vault, daemon, who }
+        let (socket, vault, clock, daemon) = Self::spawn_daemon(dir.path(), &backend, &who, "pgated.sock", d);
+        Self { dir, socket, backend, clock, vault, daemon, who, approval_timeout: d }
     }
 
     /// Starts a daemon process on `dir` (state survives, memory does not).
@@ -65,6 +71,7 @@ impl Harness {
         backend: &FakeBackend,
         who: &Arc<Mutex<Result<ProcessIdentity, IdentifyError>>>,
         socket_name: &str,
+        approval_timeout: Duration,
     ) -> (PathBuf, Arc<FakeVault>, ManualClock, Arc<Daemon>) {
         let w = Arc::clone(who);
         let key_cell = KeyCell::new();
@@ -78,7 +85,7 @@ impl Harness {
             key_cell,
             clock: Arc::new(clock.clone()),
         };
-        let daemon = Arc::new(Daemon::new(c, dir, true).unwrap());
+        let daemon = Arc::new(Daemon::new(c, dir, true).unwrap().with_approval_timeout(approval_timeout));
         let socket = dir.join(socket_name);
         let listener = UnixListener::bind(&socket).unwrap();
         tokio::spawn(Arc::clone(&daemon).serve(listener));
@@ -89,7 +96,8 @@ impl Harness {
     /// daemon on the same state directory and backend, nothing in memory.
     pub fn restart(&mut self) {
         let name = format!("pgated-{}.sock", self.dir.path().read_dir().unwrap().count());
-        let (socket, vault, clock, daemon) = Self::spawn_daemon(self.dir.path(), &self.backend, &self.who, &name);
+        let (socket, vault, clock, daemon) =
+            Self::spawn_daemon(self.dir.path(), &self.backend, &self.who, &name, self.approval_timeout);
         (self.socket, self.vault, self.clock, self.daemon) = (socket, vault, clock, daemon);
     }
 

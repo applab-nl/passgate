@@ -8,7 +8,7 @@
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
-use passgate_backend_api::{ApprovalError, KeyError, LocalKey};
+use passgate_backend_api::{ApprovalError, KeyError, LocalKey, PromptCancel};
 use passgate_domain::{
     AccessRequest, AllowVia, ApprovalPrompt, ApprovalTicket, AuditEvent, AuditOutcome, Decision, DenyReason, Policy,
     evaluate, grant_after_approval,
@@ -194,21 +194,31 @@ impl Daemon {
 
     async fn run_backend(&self, prompt: &ApprovalPrompt, mode: ApprovalMode) -> Result<Option<LocalKey>, DenyReason> {
         let prompt = prompt.clone();
+        let cancel = PromptCancel::default();
+        let backend_cancel = cancel.clone();
         let task = match mode {
             ApprovalMode::UnlockKey => {
                 let keys = Arc::clone(&self.c.keys);
-                tokio::task::spawn_blocking(move || keys.unlock(&prompt).map(Some).map_err(map_key_err))
+                tokio::task::spawn_blocking(move || {
+                    keys.unlock(&prompt, &backend_cancel).map(Some).map_err(map_key_err)
+                })
             }
             ApprovalMode::ConfirmOnly => {
                 let approval = Arc::clone(&self.c.approval);
-                tokio::task::spawn_blocking(move || approval.confirm(&prompt).map(|()| None).map_err(map_approval_err))
+                tokio::task::spawn_blocking(move || {
+                    approval.confirm(&prompt, &backend_cancel).map(|()| None).map_err(map_approval_err)
+                })
             }
         };
-        match tokio::time::timeout(crate::APPROVAL_TIMEOUT, task).await {
+        match tokio::time::timeout(self.approval_timeout, task).await {
             Ok(Ok(r)) => r,
             Ok(Err(_join)) => Err(DenyReason::InternalError),
-            // The blocking call keeps running; its late result is dropped.
-            Err(_) => Err(DenyReason::Timeout),
+            Err(_) => {
+                // Dismiss the dialog; the blocking call then ends with a
+                // denial, and any late result is dropped (INV-11).
+                cancel.cancel();
+                Err(DenyReason::Timeout)
+            }
         }
     }
 
