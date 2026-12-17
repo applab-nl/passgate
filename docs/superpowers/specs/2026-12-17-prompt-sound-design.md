@@ -21,7 +21,7 @@ noticeable from across the room.
 
 ## Non-goals
 - Custom sound files (a user-writable file could be swapped for silence).
-- Changing the 60 s approval timeout.
+- Changing the 60 s approval timeout (its length; dismissing the dialog when it fires is in scope).
 - Notifications other than sound (banners, phone push).
 - Linux backend support (setting is accepted; playback is a no-op there).
 
@@ -51,6 +51,15 @@ noticeable from across the room.
   is aborted, and its child killed, when `run_backend`'s approval future
   finishes or times out. A playback failure is logged at `debug`/`warn` and
   never affects the approval outcome.
+- **The sound lasts exactly as long as the dialog.** Today, when
+  `APPROVAL_TIMEOUT` fires, the daemon denies the request but the blocking
+  backend call keeps running and the Touch ID dialog stays on screen (no
+  `LAContext.invalidate()`), so a late touch does nothing. As part of this
+  change, on timeout the daemon dismisses the dialog by invalidating its
+  `LAContext` (covers both `confirm` and the key unwrap that uses
+  `kSecUseAuthenticationContext`), and stops the sound at the same moment.
+  The sound also stops immediately on approve, deny/cancel, or error. Dialog
+  visible ⇔ approval pending ⇔ sound may play.
 - Changing either setting goes through `pgate policy set`, i.e. a fresh
   Touch ID approval, like every other policy field.
 - Serialization compatibility: new fields use `#[serde(default)]` and are
@@ -65,8 +74,15 @@ noticeable from across the room.
 - Where exactly the playback hook lives (likely `Access::run_backend` in
   `passgate-daemon`, behind a small `Notifier` seam so tests can assert
   "played N times" without audio).
+- How the daemon reaches the in-flight `LAContext` to cancel it: the
+  backend traits are blocking (ADR 0004), so this likely needs a small
+  cancel handle passed into or returned alongside `confirm`/`unlock`
+  (no-op in the fake and Linux backends; the fake should record that it was
+  cancelled so a daemon test can assert it). Cancellation must still end in
+  denial (INV-11), and a late callback after invalidation must be ignored.
 - Proto changes for `PolicyInfo` and the `policy set` names, keeping strict
   decoding (INV-13).
 - Tests: domain validation, serialization byte-compat with an existing
   policy file, CLI parse/show, daemon notifier called on prompt and stopped
-  on completion/timeout, and a `MANUAL_TESTS.md` entry for hearing it.
+  on completion/timeout, backend cancelled on timeout, and `MANUAL_TESTS.md`
+  entries for hearing it and for the dialog closing at 60 s.
