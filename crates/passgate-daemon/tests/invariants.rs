@@ -292,7 +292,11 @@ async fn inv11_timeout_dismisses_prompt_and_denies() {
     let h = Harness::start_with_timeout(None, Duration::from_millis(300)).await;
     h.backend.set_delay(Duration::from_secs(5));
     h.user(UserAction::Approve); // would approve, but too late
-    assert!(is_denied(&h.call(get("pass://Test/Github/password")).await));
+    let r = h.call(get("pass://Test/Github/password")).await;
+    assert!(
+        matches!(&r, Response::Error { code: ErrorCode::Denied, message } if message == "approval timed out"),
+        "{r:?}"
+    );
     tokio::time::sleep(Duration::from_millis(100)).await;
     assert_eq!(h.backend.cancellations(), 1);
 }

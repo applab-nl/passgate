@@ -38,6 +38,7 @@ impl Env {
             vault: Arc::new(passgate_testkit::FakeVault::seeded(key_cell.clone())),
             key_cell,
             clock: Arc::new(SystemClock::default()),
+            sound: Arc::new(passgate_daemon::NoSound),
         };
         let daemon = Arc::new(Daemon::new(c, dir.path(), true).unwrap());
         let socket = dir.path().join("pgated.sock");

@@ -10,7 +10,7 @@ use passgate_backend_api::{IdentifyError, KeyCell, KeyGuard};
 use passgate_backend_fake::{FakeBackend, FakePeerIdentifier, UserAction};
 use passgate_daemon::clock::ManualClock;
 use passgate_daemon::policy_store::PolicyStore;
-use passgate_daemon::{Components, Daemon};
+use passgate_daemon::{Components, Daemon, SoundPlayer};
 use passgate_domain::{CodeSignature, Policy, ProcessIdentity, ProcessSummary};
 use passgate_proto::{ClientMsg, DaemonMsg, ErrorCode, Request, Response, read_frame, write_frame};
 use passgate_testkit::FakeVault;
@@ -37,7 +37,11 @@ pub struct Harness {
     pub clock: ManualClock,
     pub vault: Arc<FakeVault>,
     pub daemon: Arc<Daemon>,
+    /// Prompt sounds the daemon played (shared across restarts).
+    #[cfg(feature = "insecure-dev")]
+    pub sound: passgate_daemon::RecordingPlayer,
     who: Arc<Mutex<Result<ProcessIdentity, IdentifyError>>>,
+    player: Arc<dyn SoundPlayer>,
     approval_timeout: Duration,
 }
 
@@ -61,8 +65,26 @@ impl Harness {
         }
         drop(key);
         let who = Arc::new(Mutex::new(Ok(identity(100))));
-        let (socket, vault, clock, daemon) = Self::spawn_daemon(dir.path(), &backend, &who, "pgated.sock", d);
-        Self { dir, socket, backend, clock, vault, daemon, who, approval_timeout: d }
+        #[cfg(feature = "insecure-dev")]
+        let sound = passgate_daemon::RecordingPlayer::default();
+        #[cfg(feature = "insecure-dev")]
+        let player: Arc<dyn SoundPlayer> = Arc::new(sound.clone());
+        #[cfg(not(feature = "insecure-dev"))]
+        let player: Arc<dyn SoundPlayer> = Arc::new(passgate_daemon::NoSound);
+        let (socket, vault, clock, daemon) = Self::spawn_daemon(dir.path(), &backend, &who, &player, "pgated.sock", d);
+        Self {
+            dir,
+            socket,
+            backend,
+            clock,
+            vault,
+            daemon,
+            #[cfg(feature = "insecure-dev")]
+            sound,
+            who,
+            player,
+            approval_timeout: d,
+        }
     }
 
     /// Starts a daemon process on `dir` (state survives, memory does not).
@@ -70,6 +92,7 @@ impl Harness {
         dir: &Path,
         backend: &FakeBackend,
         who: &Arc<Mutex<Result<ProcessIdentity, IdentifyError>>>,
+        player: &Arc<dyn SoundPlayer>,
         socket_name: &str,
         approval_timeout: Duration,
     ) -> (PathBuf, Arc<FakeVault>, ManualClock, Arc<Daemon>) {
@@ -84,6 +107,7 @@ impl Harness {
             vault: vault.clone(),
             key_cell,
             clock: Arc::new(clock.clone()),
+            sound: Arc::clone(player),
         };
         let daemon = Arc::new(Daemon::new(c, dir, true).unwrap().with_approval_timeout(approval_timeout));
         let socket = dir.join(socket_name);
@@ -97,7 +121,7 @@ impl Harness {
     pub fn restart(&mut self) {
         let name = format!("pgated-{}.sock", self.dir.path().read_dir().unwrap().count());
         let (socket, vault, clock, daemon) =
-            Self::spawn_daemon(self.dir.path(), &self.backend, &self.who, &name, self.approval_timeout);
+            Self::spawn_daemon(self.dir.path(), &self.backend, &self.who, &self.player, &name, self.approval_timeout);
         (self.socket, self.vault, self.clock, self.daemon) = (socket, vault, clock, daemon);
     }
 

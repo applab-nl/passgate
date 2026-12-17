@@ -97,6 +97,7 @@ fn components(args: &Args, state_dir: &std::path::Path) -> anyhow::Result<Compon
         vault: Arc::new(passgate_testkit::FakeVault::seeded(key_cell.clone())),
         key_cell,
         clock: Arc::new(SystemClock::default()),
+        sound: Arc::new(passgate_daemon::NoSound),
     })
 }
 
@@ -125,6 +126,7 @@ fn components(_args: &Args, state_dir: &std::path::Path) -> anyhow::Result<Compo
         vault: Arc::new(vault),
         key_cell,
         clock: Arc::new(SystemClock::default()),
+        sound: Arc::new(passgate_daemon::AfplayPlayer),
     })
 }
 
