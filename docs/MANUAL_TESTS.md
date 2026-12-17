@@ -88,6 +88,8 @@ Prerequisites: signed build installed (`docs/RELEASING.md`), a **test** account 
 
 ## C. Grants, policy, audit (slice 4)
 
+C7–C13 can be run guided: `scripts/manual-test-prompt-sound.sh` sets the policy, runs and times each step and checks exit codes; you touch the sensor and confirm what you hear and see.
+
 | # | Step | Expected |
 |---|---|---|
 | C1 | `for i in 1 2 3; do pgate get pass://PassgateTest/Sample/password; pgate get pass://PassgateTest/Sample/username; done` | exactly two Touch ID prompts |
