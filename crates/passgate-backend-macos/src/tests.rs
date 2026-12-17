@@ -18,7 +18,7 @@ use passgate_domain::{ApprovalPrompt, CodeSignature};
 
 use crate::approval::map_la_error;
 use crate::codesign::{NEVER, code_signature_for_pid};
-use crate::keyguard::{WRAPPED_LEN, map_key_error};
+use crate::keyguard::{WRAPPED_LEN, evaluation_error, map_key_error};
 use crate::{
     MacBackend, MacConfig, MacDaemonVerifier, MacPeerIdentifier, WRAPPED_FILE, daemon_requirement, verify_own_signature,
 };
@@ -245,6 +245,22 @@ fn inv11_error_mapping() {
     assert_eq!(map_key_error("CryptoTokenKit", -4, true), KeyError::Cancelled);
     assert_eq!(map_key_error("CryptoTokenKit", -3, true), KeyError::Corrupt);
     assert!(matches!(map_key_error("Other", 1, true), KeyError::Backend(_)));
+}
+
+/// INV-11: every failed key access-control evaluation is a denial; a user
+/// cancel or failed match reads as "not approved", anything else
+/// (unavailable biometry, operation not allowed) as a backend error.
+#[test]
+fn inv11_access_control_evaluation_errors() {
+    let la = "com.apple.LocalAuthentication";
+    for code in [-1, -2, -3, -4, -9] {
+        assert_eq!(evaluation_error(Some((la, code))), KeyError::Cancelled);
+    }
+    for code in [-5, -6, -7, -8, -10, -1004, -1009] {
+        assert!(matches!(evaluation_error(Some((la, code))), KeyError::Backend(_)), "LAError {code}");
+    }
+    assert_eq!(evaluation_error(Some(("NSOSStatusErrorDomain", -25_293))), KeyError::Invalidated);
+    assert!(matches!(evaluation_error(None), KeyError::Backend(_)));
 }
 
 // ---- Manual checks (need a signed build with entitlements and a finger).

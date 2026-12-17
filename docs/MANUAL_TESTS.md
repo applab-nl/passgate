@@ -103,7 +103,7 @@ C7–C13 can be run guided: `scripts/manual-test-prompt-sound.sh` sets the polic
 | C8 | `pgate policy set prompt-sound-repeat 5`, run a `get`, leave the prompt alone | chime about every 5 s; at 60 s the dialog closes and the chiming stops; `pgate` reports the approval timed out (exit 3) |
 | C9 | As C8, but approve after two chimes | no chime after the approval |
 | C10 | `launchctl kickstart -k gui/$(id -u)/nl.applab.passgate`, then a `get` (first prompt unlocks the key) | the key-unlock prompt chimes too |
-| C11 | As C10, with `prompt-sound-repeat 5`, leave the unlock prompt alone | the key-unlock dialog closes at 60 s and the chiming stops. Apple documents that `invalidate` ends `evaluatePolicy` but not explicitly the `SecKeyCreateDecryptedData` prompt, so this must be observed |
+| C11 | As C10, with `prompt-sound-repeat 5`, leave the unlock prompt alone | the key-unlock dialog closes at 60 s and the chiming stops. The unlock prompt is shown through `evaluateAccessControl` so that `invalidate` can dismiss it (ADR 0014); exactly one dialog per request |
 | C12 | After a timeout (C8 or C11), run another `pgate get` | a new prompt appears promptly (no stuck prompt, `pgated` serves normally) |
 | C13 | After `pgate policy set grant-ttl 0`, with a sound set (repeat 0 or 5), run a `get` and answer the prompt at once | one chime was still heard, and no chime follows the answer |
 
