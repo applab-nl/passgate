@@ -125,9 +125,21 @@ pgate policy show
 pgate policy set grant-ttl 0        # every read prompts
 pgate policy set allow-run false    # disable run/inject
 pgate policy set allow-writes false
+pgate policy set prompt-sound Glass  # chime while a Touch ID prompt waits
+pgate policy set prompt-sound-repeat 5  # repeat every 5 s until the prompt ends
 ```
 
 Changing the policy needs Touch ID. The policy file is authenticated: if it is edited or deleted, the daemon falls back to the strictest policy.
+
+| Setting | Default | Values |
+|---|---|---|
+| `grant-ttl` | 60 | 0 to 300 seconds |
+| `allow-run` | true | `true`, `false` |
+| `allow-writes` | true | `true`, `false` |
+| `prompt-sound` | `off` | `off`, or a macOS system sound: Basso, Blow, Bottle, Frog, Funk, Glass, Hero, Morse, Ping, Pop, Purr, Sosumi, Submarine, Tink |
+| `prompt-sound-repeat` | 0 | 0 (play once) or 5 to 55 seconds |
+
+The sound plays only while the Touch ID dialog is on screen. The dialog closes when the 60 s approval timeout fires, and the sound stops with it.
 
 ## Security model in short
 
