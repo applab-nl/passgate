@@ -391,8 +391,11 @@ mod tests {
         let cancel = PromptCancel::default();
         drop(DismissOnDrop(Some(cancel.clone())));
         assert!(cancel.is_cancelled());
+        // Disarmed the way run_backend does once the backend answered.
         let answered = PromptCancel::default();
-        drop(DismissOnDrop(None));
+        let mut guard = DismissOnDrop(Some(answered.clone()));
+        guard.0 = None;
+        drop(guard);
         assert!(!answered.is_cancelled());
     }
 }
