@@ -268,6 +268,24 @@ fn manual_confirm_cancel_denies() {
     assert_eq!(test_backend(dir.path()).confirm(&prompt(), &PromptCancel::default()), Err(ApprovalError::Cancelled));
 }
 
+/// INV-11: a cancelled prompt is dismissed and denied. Do not touch the
+/// dialog. Expected: it closes by itself after about 3 s and the test passes.
+#[test]
+#[ignore = "needs a human to watch the dialog"]
+fn manual_confirm_cancel_dismisses_dialog() {
+    let dir = tempfile::tempdir().unwrap();
+    let cancel = PromptCancel::default();
+    let c = cancel.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_secs(3));
+        c.cancel();
+    });
+    let start = std::time::Instant::now();
+    let result = test_backend(dir.path()).confirm(&prompt(), &cancel);
+    assert_eq!(result, Err(ApprovalError::Timeout));
+    assert!(start.elapsed() < std::time::Duration::from_secs(10), "dialog was not dismissed: {:?}", start.elapsed());
+}
+
 /// INV-2/INV-5: enrol, unlock twice (two dialogs), cancel a third time.
 #[test]
 #[ignore = "needs a signed, entitled build and a finger"]
