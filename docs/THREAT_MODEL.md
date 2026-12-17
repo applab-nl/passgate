@@ -25,7 +25,7 @@ Any process running as the owner's user: AI coding agents with a shell, maliciou
 | INV-7 | The CLI holds nothing | `pgate` writes only `inject` output files that the user asked for. | code review, CLI tests |
 | INV-8 | The CLI only talks to the genuine daemon | Audit token of the peer plus a code-signing requirement check, before any request is sent. | `inv8_refuses_unverified_daemon`, manual A5 |
 | INV-9 | No secrets in argv, logs or crash output | `SecretValue` and `LocalKey` redact `Debug` and zeroize. Values come from stdin. | `inv9_no_secret_in_logs` (canaries) |
-| INV-10 | Config cannot be weakened silently | HMAC policy file. Missing or forged → strictest policy. Changes need a fresh approval. | `inv10_*` |
+| INV-10 | Config cannot be weakened silently | HMAC policy file bound to a generation kept in the daemon's keychain access group (ADR 0013). Missing, forged or rolled back → strictest policy. Changes need a fresh approval. | `inv10_*` |
 | INV-11 | Fail closed | Every error path denies: identification, backend, crypto, IPC. | `inv11_*` |
 | INV-12 | Tamper-evident audit | HMAC hash chain plus an authenticated head. Tampering is recorded and surfaced. | `audit` tests, `inv12_*` |
 | INV-13 | Bounded IPC | 1 MiB frames, versioned, strict CBOR, 5 s request read, 90 s total, one request per connection. | proto tests, `inv13_*`, fuzz targets |

@@ -25,6 +25,8 @@ mod ffi;
 #[cfg(target_os = "macos")]
 mod fsutil;
 #[cfg(target_os = "macos")]
+mod generation;
+#[cfg(target_os = "macos")]
 mod keyguard;
 #[cfg(target_os = "macos")]
 mod peer;
@@ -86,6 +88,9 @@ pub struct MacConfig {
     pub access_group: String,
     /// Application tag of the Secure Enclave key.
     pub key_tag: String,
+    /// Service name of the keychain item holding the policy generation
+    /// (INV-10, ADR 0013).
+    pub generation_service: String,
     /// Daemon state directory; holds `local.key.wrapped` (0600).
     pub state_dir: PathBuf,
 }
@@ -99,6 +104,7 @@ impl MacConfig {
         Self {
             access_group: format!("{team_id}.{BUNDLE_ID}"),
             key_tag: format!("{BUNDLE_ID}.se-key"),
+            generation_service: format!("{BUNDLE_ID}.policy-generation"),
             team_id,
             state_dir: state_dir.into(),
         }

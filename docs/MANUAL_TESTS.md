@@ -95,6 +95,7 @@ Prerequisites: signed build installed (`docs/RELEASING.md`), a **test** account 
 | C3 | Cancel 3 prompts within a minute from one shell | 4th request is denied without a prompt (exit 3, "too many cancelled prompts") for 60 s |
 | C4 | `pgate policy set grant-ttl 0`, then C1 | prompt for every read |
 | C5 | Edit `policy.json` by hand (e.g. change ttl), run a `get` | after Touch ID: policy reported tampered, strictest policy in effect; `pgate audit tail` shows a Tampered record |
+| C5b | Copy `policy.json` aside, run `pgate policy set allow-writes false`, copy the old file back, `launchctl kickstart -k gui/$(id -u)/nl.applab.passgate`, then `pgate item delete pass://PassgateTest/Tmp` | after Touch ID: denied (writes disabled), strictest policy in effect; `pgate audit tail` shows `policy file (rolled back)` |
 | C6 | `pgate audit tail -n 20` | records for every step above, no secret values; delete the last line of `audit.log`, run any approved command, then `audit tail` begins with `WARNING:` |
 
 ## D. run, inject, writes (slices 5 and 6)

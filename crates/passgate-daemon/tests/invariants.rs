@@ -201,6 +201,42 @@ async fn inv10_deleted_policy_file_falls_back_to_strictest() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn inv10_rolled_back_policy_file_falls_back_to_strictest() {
+    let mut h = Harness::start().await;
+    let path = h.state_dir().join("policy.json");
+    // The attacker keeps a copy of the permissive policy written at login ...
+    let permissive = std::fs::read(&path).unwrap();
+    // ... the user tightens the policy with Touch ID ...
+    h.user(UserAction::Approve);
+    let Response::Policy(p) = h.call(Request::PolicySet(PolicyChange::AllowWrites(false))).await else { panic!() };
+    assert!(!p.allow_writes);
+    // ... and the attacker puts the old file back and kills the daemon.
+    std::fs::write(&path, permissive).unwrap();
+    h.restart();
+    // The unverified file allows writes, so the user is asked ...
+    h.user(UserAction::Approve);
+    // ... but after unlocking the rollback is detected and writes are denied.
+    assert!(is_denied(&h.call(Request::Delete { reference: r("pass://Test/Github") }).await));
+    let Response::Policy(p) = h.call(Request::PolicyShow).await else { panic!() };
+    assert_eq!((p.grant_ttl_secs, p.allow_run, p.allow_writes), (0, false, false));
+    h.user(UserAction::Approve);
+    let Response::Audit(lines) = h.call(Request::AuditTail { n: 50 }).await else { panic!() };
+    assert!(lines.iter().any(|l| l.contains("rolled back")), "{lines:?}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn inv10_policy_survives_a_restart() {
+    let mut h = Harness::start().await;
+    h.user(UserAction::Approve);
+    h.call(Request::PolicySet(PolicyChange::GrantTtl(120))).await;
+    h.restart();
+    h.user(UserAction::Approve);
+    h.call(get("pass://Test/Github/password")).await;
+    let Response::Policy(p) = h.call(Request::PolicyShow).await else { panic!() };
+    assert_eq!(p.grant_ttl_secs, 120);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn inv11_identification_failure_denies() {
     let h = Harness::start().await;
     h.identify_fails();

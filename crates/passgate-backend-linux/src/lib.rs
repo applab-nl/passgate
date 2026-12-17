@@ -48,6 +48,14 @@ mod skeleton {
         fn destroy(&self) -> Result<(), KeyError> {
             Err(KeyError::Backend("not implemented".into()))
         }
+        fn policy_generation(&self) -> Result<Option<u64>, KeyError> {
+            // TODO: keep it next to the sealed key, owned by the `passgate`
+            // system user, so the desktop user cannot roll it back.
+            Err(KeyError::Backend("not implemented".into()))
+        }
+        fn set_policy_generation(&self, _generation: u64) -> Result<(), KeyError> {
+            Err(KeyError::Backend("not implemented".into()))
+        }
     }
 
     impl PeerIdentifier for LinuxBackend {

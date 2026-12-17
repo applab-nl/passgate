@@ -110,6 +110,24 @@ pub fn destroy_and_reenroll<H: Harness>(h: &H) {
     assert!(!k1.ct_eq(&k2));
 }
 
+/// INV-10: the policy generation starts empty, keeps what was stored, and
+/// is cleared by re-enrolment and by destroy.
+pub fn policy_generation_is_kept_and_reset<H: Harness>(h: &H) {
+    let b = h.fresh();
+    assert_eq!(b.policy_generation(), Ok(None));
+    b.enroll().expect("enroll");
+    assert_eq!(b.policy_generation(), Ok(None));
+    b.set_policy_generation(1).expect("set 1");
+    assert_eq!(b.policy_generation(), Ok(Some(1)));
+    b.set_policy_generation(7).expect("set 7");
+    assert_eq!(b.policy_generation(), Ok(Some(7)));
+    b.enroll().expect("re-enroll");
+    assert_eq!(b.policy_generation(), Ok(None));
+    b.set_policy_generation(3).expect("set 3");
+    b.destroy().expect("destroy");
+    assert_eq!(b.policy_generation(), Ok(None));
+}
+
 /// Runs every automated check.
 pub fn run_all<H: Harness>(h: &H) {
     denies_when_user_cancels(h);
@@ -119,4 +137,5 @@ pub fn run_all<H: Harness>(h: &H) {
     every_unlock_needs_fresh_approval(h);
     foreign_wrapped_key_is_rejected(h);
     destroy_and_reenroll(h);
+    policy_generation_is_kept_and_reset(h);
 }

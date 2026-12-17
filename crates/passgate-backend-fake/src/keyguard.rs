@@ -12,6 +12,8 @@ use crate::FakeBackend;
 
 const ENCLAVE_FILE: &str = "fake-enclave.key";
 const WRAPPED_FILE: &str = "local.key.wrapped";
+/// Stands in for the macOS keychain item holding the policy generation.
+const GENERATION_FILE: &str = "fake-policy.generation";
 
 impl FakeBackend {
     fn enclave_key(&self) -> Option<Zeroizing<Vec<u8>>> {
@@ -40,6 +42,7 @@ impl KeyGuard for FakeBackend {
             .map_err(|e| KeyError::Backend(e.to_string()))?;
         let mut blob = nonce.to_vec();
         blob.extend_from_slice(&ct);
+        remove_if_exists(&self.dir.join(GENERATION_FILE))?;
         fs::write(self.dir.join(ENCLAVE_FILE), enclave.as_slice()).map_err(|e| KeyError::Backend(e.to_string()))?;
         fs::write(self.wrapped_path(), blob).map_err(|e| KeyError::Backend(e.to_string()))?;
         Ok(local)
@@ -67,13 +70,29 @@ impl KeyGuard for FakeBackend {
     }
 
     fn destroy(&self) -> Result<(), KeyError> {
-        for f in [ENCLAVE_FILE, WRAPPED_FILE] {
-            match fs::remove_file(self.dir.join(f)) {
-                Ok(()) => {}
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-                Err(e) => return Err(KeyError::Backend(e.to_string())),
-            }
+        for f in [ENCLAVE_FILE, WRAPPED_FILE, GENERATION_FILE] {
+            remove_if_exists(&self.dir.join(f))?;
         }
         Ok(())
+    }
+
+    fn policy_generation(&self) -> Result<Option<u64>, KeyError> {
+        match fs::read_to_string(self.dir.join(GENERATION_FILE)) {
+            Ok(s) => s.trim().parse().map(Some).map_err(|_| KeyError::Corrupt),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(KeyError::Backend(e.to_string())),
+        }
+    }
+
+    fn set_policy_generation(&self, generation: u64) -> Result<(), KeyError> {
+        fs::write(self.dir.join(GENERATION_FILE), generation.to_string()).map_err(|e| KeyError::Backend(e.to_string()))
+    }
+}
+
+fn remove_if_exists(path: &std::path::Path) -> Result<(), KeyError> {
+    match fs::remove_file(path) {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(KeyError::Backend(e.to_string())),
     }
 }

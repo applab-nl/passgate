@@ -5,7 +5,7 @@ Passgate keeps platform security behind compile-time traits in `passgate-backend
 | Trait | Side | Guarantees it must provide |
 |---|---|---|
 | `ApprovalBackend` | daemon | Shows the daemon-built prompt verbatim in an OS-rendered dialog and returns success only after a fresh user action for this call (INV-1, INV-5, INV-6). |
-| `KeyGuard` | daemon | Stores the 256-bit local key only in wrapped form. Unwrapping requires a fresh biometric (or equivalent) confirmation that shows the prompt, with no reuse window. Only the genuine daemon can unwrap (INV-2, INV-3). |
+| `KeyGuard` | daemon | Stores the 256-bit local key only in wrapped form. Unwrapping requires a fresh biometric (or equivalent) confirmation that shows the prompt, with no reuse window. Only the genuine daemon can unwrap (INV-2, INV-3). Also keeps the policy generation where only the genuine daemon can write it, readable without a prompt, cleared by `enroll` and `destroy` (INV-10, ADR 0013). |
 | `PeerIdentifier` | daemon | Identifies the *parent* of the connected client using kernel data only, with pid-reuse protection. Fails on any doubt (INV-11). |
 | `DaemonVerifier` | CLI | Accepts the socket peer only if it is the genuine daemon (INV-8). |
 

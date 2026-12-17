@@ -51,11 +51,22 @@ impl Harness {
         let backend = FakeBackend::new(&dir.path().join("fake")).unwrap();
         let key = backend.enroll().unwrap();
         if let Some(p) = policy {
-            PolicyStore::new(dir.path()).save(&key, &p).unwrap();
+            PolicyStore::new(dir.path()).commit(&backend, &key, &p).unwrap();
         }
         drop(key);
         let who = Arc::new(Mutex::new(Ok(identity(100))));
-        let w = Arc::clone(&who);
+        let (socket, vault, clock, daemon) = Self::spawn_daemon(dir.path(), &backend, &who, "pgated.sock");
+        Self { dir, socket, backend, clock, vault, daemon, who }
+    }
+
+    /// Starts a daemon process on `dir` (state survives, memory does not).
+    fn spawn_daemon(
+        dir: &Path,
+        backend: &FakeBackend,
+        who: &Arc<Mutex<Result<ProcessIdentity, IdentifyError>>>,
+        socket_name: &str,
+    ) -> (PathBuf, Arc<FakeVault>, ManualClock, Arc<Daemon>) {
+        let w = Arc::clone(who);
         let key_cell = KeyCell::new();
         let vault = Arc::new(FakeVault::seeded(key_cell.clone()));
         let clock = ManualClock::default();
@@ -67,11 +78,19 @@ impl Harness {
             key_cell,
             clock: Arc::new(clock.clone()),
         };
-        let daemon = Arc::new(Daemon::new(c, dir.path(), true).unwrap());
-        let socket = dir.path().join("pgated.sock");
+        let daemon = Arc::new(Daemon::new(c, dir, true).unwrap());
+        let socket = dir.join(socket_name);
         let listener = UnixListener::bind(&socket).unwrap();
         tokio::spawn(Arc::clone(&daemon).serve(listener));
-        Self { dir, socket, backend, clock, vault, daemon, who }
+        (socket, vault, clock, daemon)
+    }
+
+    /// Simulates the daemon being killed and restarted by launchd: a new
+    /// daemon on the same state directory and backend, nothing in memory.
+    pub fn restart(&mut self) {
+        let name = format!("pgated-{}.sock", self.dir.path().read_dir().unwrap().count());
+        let (socket, vault, clock, daemon) = Self::spawn_daemon(self.dir.path(), &self.backend, &self.who, &name);
+        (self.socket, self.vault, self.clock, self.daemon) = (socket, vault, clock, daemon);
     }
 
     pub fn state_dir(&self) -> &Path {

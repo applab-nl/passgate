@@ -85,15 +85,29 @@ pub trait KeyGuard: Send + Sync {
     fn is_enrolled(&self) -> bool;
 
     /// Creates the hardware key and a fresh local key, stores the local key
-    /// wrapped, and returns it. Replaces any previous enrolment.
+    /// wrapped, and returns it. Replaces any previous enrolment, and clears
+    /// the policy generation.
     fn enroll(&self) -> Result<LocalKey, KeyError>;
 
     /// Unwraps the local key. Must require a fresh biometric confirmation
     /// showing `prompt` for every call (no reuse window).
     fn unlock(&self, prompt: &ApprovalPrompt) -> Result<LocalKey, KeyError>;
 
-    /// Deletes the hardware key and the wrapped key.
+    /// Deletes the hardware key, the wrapped key and the policy generation.
     fn destroy(&self) -> Result<(), KeyError>;
+
+    /// The generation of the policy file last written by the daemon, or
+    /// `None` if none was stored since enrolment.
+    ///
+    /// The generation must live where only the genuine daemon can write it
+    /// (on macOS, a keychain item in the daemon's access group, INV-3), so
+    /// that an older but authentic policy file cannot be put back (INV-10).
+    /// Reading it must not show a prompt.
+    fn policy_generation(&self) -> Result<Option<u64>, KeyError>;
+
+    /// Stores the policy generation (see [`KeyGuard::policy_generation`]).
+    /// Must not show a prompt.
+    fn set_policy_generation(&self, generation: u64) -> Result<(), KeyError>;
 }
 
 /// The local key while it is in memory, shared between the daemon (which

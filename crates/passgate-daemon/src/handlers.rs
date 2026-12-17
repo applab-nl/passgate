@@ -275,8 +275,8 @@ impl Daemon {
             Ok(p) => p,
             Err(e) => return err(ErrorCode::BadRequest, e.to_string()),
         };
-        let saved = self.c.key_cell.with(|k| self.policy_store.save(k, &next));
-        if !matches!(saved, Some(Ok(()))) {
+        let saved = self.c.key_cell.with(|k| self.policy_store.commit(&*self.c.keys, k, &next));
+        if !matches!(saved, Some(Ok(_))) {
             return err(ErrorCode::Internal, "cannot save policy");
         }
         let mut st = self.state.lock().await;
@@ -320,12 +320,18 @@ impl Daemon {
             return vault_err(&e);
         }
         let policy = Policy::default();
-        let saved = self.c.key_cell.with(|k| {
-            if matches!(self.policy_store.load(k), crate::policy_store::Loaded::Valid(_)) {
+        // Keep an authentic current policy (a legacy one is adopted at the
+        // next verification); anything else is replaced by the default.
+        let saved = self.c.key_cell.with(|k| match self.c.keys.policy_generation() {
+            Ok(stored)
+                if matches!(
+                    self.policy_store.load(k, stored),
+                    crate::policy_store::Loaded::Valid(_) | crate::policy_store::Loaded::Legacy(_)
+                ) =>
+            {
                 Ok(())
-            } else {
-                self.policy_store.save(k, &policy)
             }
+            _ => self.policy_store.commit(&*self.c.keys, k, &policy).map(drop),
         });
         if !matches!(saved, Some(Ok(()))) {
             warn!("cannot save initial policy");

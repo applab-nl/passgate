@@ -1,6 +1,6 @@
 # 0006: Authenticated policy with strictest fallback
 
-- Status: accepted (2026-12-13)
+- Status: accepted (2026-12-13), amended by 0013 (policy generation against rollback)
 
 ## Context
 INV-10: policy must not be weakenable by editing files. `pgate policy show` and `status` must work without Touch ID.
