@@ -29,7 +29,7 @@ impl Env {
         let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap();
         let backend = FakeBackend::new(&dir.path().join("fake")).unwrap();
         let key = backend.enroll().unwrap();
-        PolicyStore::new(dir.path()).save(&key, &Policy::default()).unwrap();
+        PolicyStore::new(dir.path()).commit(&backend, &key, &Policy::default()).unwrap();
         let key_cell = KeyCell::new();
         let c = Components {
             approval: Arc::new(backend.clone()),

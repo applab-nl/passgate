@@ -12,8 +12,10 @@ use passgate_backend_api::LocalKey;
 use sha2::Sha256;
 use zeroize::Zeroizing;
 
-/// HKDF info for the policy MAC key.
+/// HKDF info for the MAC key of legacy policy files (no generation).
 pub const INFO_POLICY: &[u8] = b"passgate v1 policy-mac";
+/// HKDF info for the MAC key of policy files bound to a generation.
+pub const INFO_POLICY_V2: &[u8] = b"passgate v2 policy-mac";
 /// HKDF info for the audit MAC key.
 pub const INFO_AUDIT: &[u8] = b"passgate v1 audit-mac";
 

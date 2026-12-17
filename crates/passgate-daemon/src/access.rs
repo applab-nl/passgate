@@ -103,23 +103,42 @@ impl Daemon {
         self.policy_store.peek_unverified().unwrap_or_default()
     }
 
-    /// Verifies the stored policy with the key now in memory. Missing or
-    /// forged policy files fall back to the strictest policy (INV-10/11).
+    /// Verifies the stored policy with the key now in memory and the
+    /// generation held by the key guard. Missing, forged or rolled-back
+    /// policy files fall back to the strictest policy (INV-10/11).
     async fn verify_policy(&self, key: &LocalKey) -> Policy {
         if let Some(p) = &self.state.lock().await.policy {
             return p.clone();
         }
-        let policy = match self.policy_store.load(key) {
+        let stored = match self.c.keys.policy_generation() {
+            Ok(g) => g,
+            Err(e) => {
+                // Not evidence of tampering, so nothing is cached or audited:
+                // the next request tries again.
+                warn!("cannot read the policy generation ({e}); using the strictest policy for this request");
+                return strictest();
+            }
+        };
+        let policy = match self.policy_store.load(key, stored) {
             Loaded::Valid(p) => p,
-            Loaded::Missing | Loaded::Tampered => {
-                warn!("policy file missing or forged; using the strictest policy until `pgate policy set`");
+            Loaded::Legacy(p) => {
+                // Written before generations existed (ADR 0013): adopt once.
+                match self.policy_store.commit(&*self.c.keys, key, &p) {
+                    Ok(_) => info!("policy file upgraded to a generation-checked file"),
+                    Err(e) => warn!("cannot upgrade the policy file: {e}"),
+                }
+                p
+            }
+            loaded @ (Loaded::Missing | Loaded::Tampered | Loaded::RolledBack) => {
+                let what = if loaded == Loaded::RolledBack { "policy file (rolled back)" } else { "policy file" };
+                warn!("{what} missing, forged or rolled back; using the strictest policy until `pgate policy set`");
                 let at = self.c.clock.wall();
                 self.state.lock().await.pending_audit.push(AuditEvent {
                     at,
                     request_id: None,
                     requester: None,
                     operation: None,
-                    outcome: AuditOutcome::Tampered { what: "policy file".into() },
+                    outcome: AuditOutcome::Tampered { what: what.into() },
                 });
                 strictest()
             }

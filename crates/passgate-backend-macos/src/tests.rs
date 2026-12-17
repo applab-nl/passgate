@@ -34,6 +34,7 @@ fn me() -> (i32, u32) {
 fn test_backend(dir: &Path) -> MacBackend {
     let mut config = MacConfig::new("TESTTEAM00", dir);
     config.key_tag = "nl.applab.passgate.test-key".into();
+    config.generation_service = "nl.applab.passgate.test-generation".into();
     MacBackend::new(config)
 }
 
@@ -46,6 +47,7 @@ fn config_derives_names_from_bundle_id() {
     let c = MacConfig::new(TEAM, "/tmp/x");
     assert_eq!(c.access_group, "ABCDE12345.nl.applab.passgate");
     assert_eq!(c.key_tag, "nl.applab.passgate.se-key");
+    assert_eq!(c.generation_service, "nl.applab.passgate.policy-generation");
     assert_eq!(c.team_id, TEAM);
     let b = MacBackend::new(c);
     assert_eq!(b.name(), "macos");
@@ -280,6 +282,43 @@ fn manual_enroll_unlock_cancel_destroy() {
     assert_eq!(b.unlock(&prompt()).err(), Some(KeyError::Cancelled), "press Cancel");
     b.destroy().expect("destroy");
     assert_eq!(b.unlock(&prompt()).err(), Some(KeyError::NotEnrolled));
+}
+
+/// INV-10: the policy generation is stored as exactly 8 big-endian bytes.
+#[test]
+fn inv10_generation_decoding_is_strict() {
+    assert_eq!(crate::generation::decode(&7u64.to_be_bytes()), Ok(7));
+    assert_eq!(crate::generation::decode(&[0; 7]), Err(KeyError::Corrupt));
+    assert_eq!(crate::generation::decode(&[0; 9]), Err(KeyError::Corrupt));
+}
+
+/// INV-3/INV-10: without the access-group entitlement the generation can
+/// be neither read nor written, and the failure is an error (fail closed).
+#[test]
+fn inv10_generation_without_entitlement_fails_closed() {
+    let dir = tempfile::tempdir().unwrap();
+    let b = test_backend(dir.path());
+    assert!(matches!(b.policy_generation(), Err(KeyError::Backend(_))));
+    assert!(matches!(b.set_policy_generation(1), Err(KeyError::Backend(_))));
+}
+
+/// INV-10: the keychain-backed generation passes the conformance check
+/// (no finger needed, but the entitlement is).
+#[test]
+#[ignore = "needs a signed, entitled build"]
+fn manual_policy_generation_in_keychain() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut config = MacConfig::new(std::env::var("PASSGATE_TEAM_ID").expect("PASSGATE_TEAM_ID"), dir.path());
+    config.key_tag = "nl.applab.passgate.test-key".into();
+    config.generation_service = "nl.applab.passgate.test-generation".into();
+    let b = MacBackend::new(config);
+    b.destroy().expect("clean slate");
+    assert_eq!(b.policy_generation(), Ok(None));
+    b.set_policy_generation(1).expect("add");
+    b.set_policy_generation(2).expect("update");
+    assert_eq!(b.policy_generation(), Ok(Some(2)));
+    b.destroy().expect("destroy");
+    assert_eq!(b.policy_generation(), Ok(None));
 }
 
 #[test]

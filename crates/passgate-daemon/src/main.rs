@@ -84,7 +84,11 @@ fn components(args: &Args, state_dir: &std::path::Path) -> anyhow::Result<Compon
     // Like a login would, it also stores the default policy under that key.
     if !passgate_backend_api::KeyGuard::is_enrolled(&*backend) {
         let key = passgate_backend_api::KeyGuard::enroll(&*backend)?;
-        passgate_daemon::policy_store::PolicyStore::new(state_dir).save(&key, &passgate_domain::Policy::default())?;
+        passgate_daemon::policy_store::PolicyStore::new(state_dir).commit(
+            &*backend,
+            &key,
+            &passgate_domain::Policy::default(),
+        )?;
     }
     Ok(Components {
         approval: backend.clone(),

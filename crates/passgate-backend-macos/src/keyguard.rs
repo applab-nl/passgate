@@ -59,7 +59,7 @@ pub(crate) fn map_key_error(domain: &str, code: isize, wrapped_exists: bool) -> 
     }
 }
 
-fn status_error(op: &str, st: i32) -> KeyError {
+pub(crate) fn status_error(op: &str, st: i32) -> KeyError {
     match map_key_error(OSSTATUS_DOMAIN, st as isize, false) {
         KeyError::Backend(m) => KeyError::Backend(format!("{op}: {m}")),
         other => other,
@@ -231,6 +231,8 @@ impl KeyGuard for MacBackend {
 
     fn enroll(&self) -> Result<LocalKey, KeyError> {
         self.delete_key()?;
+        // A fresh key starts without a policy generation (ADR 0013).
+        self.delete_generation()?;
         let key = self.create_key()?;
         let result = self.wrap_and_store(&key);
         if result.is_err() {
@@ -274,12 +276,21 @@ impl KeyGuard for MacBackend {
     }
 
     fn destroy(&self) -> Result<(), KeyError> {
+        let generation_result = self.delete_generation();
         let key_result = self.delete_key();
         let file_result = match fs::remove_file(self.wrapped_path()) {
             Ok(()) => Ok(()),
             Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
             Err(e) => Err(io_error("remove wrapped key", &e)),
         };
-        key_result.and(file_result)
+        key_result.and(file_result).and(generation_result)
+    }
+
+    fn policy_generation(&self) -> Result<Option<u64>, KeyError> {
+        self.read_generation()
+    }
+
+    fn set_policy_generation(&self, generation: u64) -> Result<(), KeyError> {
+        self.write_generation(generation)
     }
 }
