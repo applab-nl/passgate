@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use common::*;
 use passgate_backend_fake::UserAction;
-use passgate_domain::{ItemKind, ItemRef, Policy, PolicyChange};
+use passgate_domain::{ItemKind, ItemRef, Policy, PolicyChange, SystemSound};
 use passgate_proto::{DaemonMsg, ErrorCode, FieldChange, NewItem, Request, ResolvePurpose, Response, SecretValue};
 use passgate_testkit::canary::{AWS_SECRET, GITHUB_PASSWORD};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -172,6 +172,40 @@ async fn inv10_policy_change_requires_fresh_approval() {
     let before = h.prompts();
     assert!(is_denied(&h.call(Request::Delete { reference: r("pass://Test/Github") }).await));
     assert_eq!(h.prompts(), before);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn inv10_prompt_sound_change_requires_fresh_approval() {
+    let h = Harness::start().await;
+    h.user(UserAction::Cancel);
+    assert!(is_denied(&h.call(Request::PolicySet(PolicyChange::PromptSound(Some(SystemSound::Glass)))).await));
+    h.user(UserAction::Approve);
+    h.call(Request::PolicySet(PolicyChange::PromptSound(Some(SystemSound::Glass)))).await;
+    let Response::Policy(p) = h.call(Request::PolicyShow).await else { panic!() };
+    assert_eq!(p.prompt_sound, Some(SystemSound::Glass));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn policy_set_keeps_other_fields() {
+    let h = Harness::start().await;
+    h.user(UserAction::Approve);
+    h.call(Request::PolicySet(PolicyChange::PromptSound(Some(SystemSound::Glass)))).await;
+    h.user(UserAction::Approve);
+    h.call(Request::PolicySet(PolicyChange::PromptSoundRepeat(15))).await;
+    h.user(UserAction::Approve);
+    h.call(Request::PolicySet(PolicyChange::GrantTtl(30))).await;
+    let Response::Policy(p) = h.call(Request::PolicyShow).await else { panic!() };
+    assert_eq!(p.grant_ttl_secs, 30);
+    assert_eq!(p.prompt_sound, Some(SystemSound::Glass));
+    assert_eq!(p.prompt_sound_repeat_secs, 15);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn policy_set_rejects_repeat_out_of_range_without_prompting() {
+    let h = Harness::start().await;
+    let r = h.call(Request::PolicySet(PolicyChange::PromptSoundRepeat(3))).await;
+    assert!(matches!(r, Response::Error { code: ErrorCode::BadRequest, .. }));
+    assert_eq!(h.prompts(), 0);
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -52,7 +52,13 @@ fn vault_err(e: &VaultError) -> Response {
 }
 
 fn policy_info(p: &Policy) -> PolicyInfo {
-    PolicyInfo { grant_ttl_secs: p.grant_ttl().as_secs(), allow_run: p.allow_run(), allow_writes: p.allow_writes() }
+    PolicyInfo {
+        grant_ttl_secs: p.grant_ttl().as_secs(),
+        allow_run: p.allow_run(),
+        allow_writes: p.allow_writes(),
+        prompt_sound: p.prompt_sound(),
+        prompt_sound_repeat_secs: p.prompt_sound_repeat().map_or(0, |d| d.as_secs()),
+    }
 }
 
 fn copy(v: &SecretValue) -> SecretValue {
@@ -114,10 +120,14 @@ fn operation_for(req: &Request) -> Result<Operation, Response> {
         }
         Request::Delete { reference } => Operation::Delete { target: reference.without_field() },
         Request::PolicySet(change) => {
-            if let PolicyChange::GrantTtl(s) = change
-                && *s > passgate_domain::policy::MAX_GRANT_TTL_SECS
-            {
-                return Err(err(ErrorCode::BadRequest, passgate_domain::PolicyError::TtlOutOfRange.to_string()));
+            // Validate against the default so a bad value is rejected before any prompt.
+            let valid = match change {
+                PolicyChange::GrantTtl(s) => Policy::default().with_grant_ttl(*s).map(drop),
+                PolicyChange::PromptSoundRepeat(s) => Policy::default().with_prompt_sound_repeat(*s).map(drop),
+                _ => Ok(()),
+            };
+            if let Err(e) = valid {
+                return Err(err(ErrorCode::BadRequest, e.to_string()));
             }
             Operation::ChangePolicy { change: *change }
         }
@@ -266,14 +276,13 @@ impl Daemon {
 
     async fn set_policy(&self, change: PolicyChange) -> Response {
         let Some(current) = self.with_key_policy().await else { return denied(DenyReason::InternalError) };
+        // Always start from the current policy so no field is rebuilt from scratch.
         let next = match change {
-            // Placeholder until the daemon supports the prompt sound settings.
-            PolicyChange::PromptSound(_) | PolicyChange::PromptSoundRepeat(_) => {
-                return err(ErrorCode::BadRequest, "not supported yet");
-            }
-            PolicyChange::GrantTtl(s) => Policy::new(s, current.allow_run(), current.allow_writes()),
-            PolicyChange::AllowRun(b) => Policy::new(current.grant_ttl().as_secs(), b, current.allow_writes()),
-            PolicyChange::AllowWrites(b) => Policy::new(current.grant_ttl().as_secs(), current.allow_run(), b),
+            PolicyChange::GrantTtl(s) => current.clone().with_grant_ttl(s),
+            PolicyChange::AllowRun(b) => Ok(current.clone().with_allow_run(b)),
+            PolicyChange::AllowWrites(b) => Ok(current.clone().with_allow_writes(b)),
+            PolicyChange::PromptSound(s) => Ok(current.clone().with_prompt_sound(s)),
+            PolicyChange::PromptSoundRepeat(s) => current.clone().with_prompt_sound_repeat(s),
         };
         let next = match next {
             Ok(p) => p,

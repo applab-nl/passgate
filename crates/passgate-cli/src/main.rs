@@ -154,7 +154,8 @@ enum ItemCmd {
 enum PolicyCmd {
     /// Show the policy.
     Show,
-    /// Change a setting: grant-ttl <0..300>, allow-run <true|false>, allow-writes <true|false>.
+    /// Change a setting: grant-ttl <0..300>, allow-run <true|false>, allow-writes <true|false>,
+    /// prompt-sound <Name|off>, prompt-sound-repeat <0|5..55>.
     Set {
         /// Setting name.
         name: String,

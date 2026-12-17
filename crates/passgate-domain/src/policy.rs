@@ -89,6 +89,29 @@ impl Policy {
         Ok(Self { grant_ttl_secs, allow_run, allow_writes, prompt_sound: None, prompt_sound_repeat_secs: 0 })
     }
 
+    /// Returns the policy with the grant lifetime set; rejects more than 300 seconds.
+    pub fn with_grant_ttl(mut self, secs: u64) -> Result<Self, PolicyError> {
+        if secs > MAX_GRANT_TTL_SECS {
+            return Err(PolicyError::TtlOutOfRange);
+        }
+        self.grant_ttl_secs = secs;
+        Ok(self)
+    }
+
+    /// Returns the policy with `run` and `inject` enabled or disabled.
+    #[must_use]
+    pub fn with_allow_run(mut self, allow: bool) -> Self {
+        self.allow_run = allow;
+        self
+    }
+
+    /// Returns the policy with writes enabled or disabled.
+    #[must_use]
+    pub fn with_allow_writes(mut self, allow: bool) -> Self {
+        self.allow_writes = allow;
+        self
+    }
+
     /// Grant lifetime; zero disables grants.
     pub fn grant_ttl(&self) -> Duration {
         Duration::from_secs(self.grant_ttl_secs)
@@ -151,6 +174,12 @@ mod tests {
             serde_json::to_string(&Policy::default()).unwrap(),
             r#"{"grant_ttl_secs":60,"allow_run":true,"allow_writes":true}"#
         );
+    }
+
+    #[test]
+    fn legacy_policy_deserializes_to_default() {
+        let legacy = r#"{"grant_ttl_secs":60,"allow_run":true,"allow_writes":true}"#;
+        assert_eq!(serde_json::from_str::<Policy>(legacy).unwrap(), Policy::default());
     }
 
     #[test]

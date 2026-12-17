@@ -183,6 +183,19 @@ mod tests {
     }
 
     #[test]
+    fn pre_sound_policy_file_still_verifies() {
+        let (dir, s, b, k) = setup();
+        s.commit(&b, &k, &Policy::default()).unwrap();
+        let file: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(dir.path().join(POLICY_FILE)).unwrap()).unwrap();
+        // Byte-identical to what a build without the sound settings wrote.
+        let before = serde_json::json!({"grant_ttl_secs": 60, "allow_run": true, "allow_writes": true});
+        assert_eq!(file["policy"], before);
+        assert!(file["policy"].get("prompt_sound").is_none());
+        assert_eq!(load(&s, &b, &k), Loaded::Valid(Policy::default()));
+    }
+
+    #[test]
     fn inv10_rolled_back_policy_is_detected() {
         let (dir, s, b, k) = setup();
         let path = dir.path().join(POLICY_FILE);

@@ -18,6 +18,6 @@ pub use messages::*;
 pub use secret::SecretValue;
 
 /// Protocol version spoken by this build.
-pub const PROTOCOL_VERSION: u16 = 1;
+pub const PROTOCOL_VERSION: u16 = 2;
 /// Maximum payload size of one frame (1 MiB).
 pub const MAX_FRAME_LEN: usize = 1 << 20;
