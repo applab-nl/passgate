@@ -8,6 +8,7 @@ use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{SystemTime, UNIX_EPOCH};
+use zeroize::Zeroizing;
 
 /// A validated env file and the backup path `commit` will create.
 #[derive(Debug)]
@@ -92,6 +93,22 @@ fn git_ignores(dir: &Path, path: &Path) -> bool {
         .stderr(Stdio::null())
         .status()
         .is_ok_and(|s| s.success())
+}
+
+/// Re-reads the file and refuses if it no longer holds `original`, the bytes
+/// read before the prompt: a rewrite would drop whatever changed meanwhile.
+pub fn ensure_unchanged(t: &Target, original: &[u8]) -> Result<(), Failure> {
+    let now = Zeroizing::new(
+        std::fs::read(&t.path)
+            .map_err(|e| Failure::error(format!("cannot re-read {} ({e}); it was not rewritten", t.path.display())))?,
+    );
+    if now.as_slice() != original {
+        return Err(Failure::error(format!(
+            "{} changed while waiting for approval; it was not rewritten",
+            t.path.display()
+        )));
+    }
+    Ok(())
 }
 
 /// Writes the backup, then atomically replaces the file with `rewritten`.
@@ -282,6 +299,21 @@ mod tests {
         let t = preflight(&f).unwrap();
         assert_eq!(t.path, std::fs::canonicalize(&f).unwrap());
         assert_eq!(t.backup.parent(), t.path.parent());
+    }
+
+    #[test]
+    fn ensure_unchanged_refuses_a_file_changed_since_it_was_read() {
+        let d = tempfile::tempdir().unwrap();
+        let f = env_file(d.path());
+        let t = preflight(&f).unwrap();
+        ensure_unchanged(&t, b"A=1\n").unwrap();
+        std::fs::write(&f, b"A=2\n").unwrap();
+        let err = ensure_unchanged(&t, b"A=1\n").unwrap_err();
+        assert!(err.message.contains("changed while waiting for approval"), "{}", err.message);
+        assert!(err.message.contains("it was not rewritten"), "{}", err.message);
+        assert!(!err.message.contains("A="), "{}", err.message);
+        assert!(!t.backup.exists());
+        assert_eq!(std::fs::read(&f).unwrap(), b"A=2\n");
     }
 
     #[test]

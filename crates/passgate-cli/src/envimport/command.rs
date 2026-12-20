@@ -20,7 +20,7 @@ use zeroize::Zeroizing;
 use super::checklist::{DialoguerSelector, Selector};
 use super::classify::{Row, classify};
 use super::document::{Assignment, Document, RowStatus};
-use super::write::{commit, preflight};
+use super::write::{commit, ensure_unchanged, preflight};
 use crate::exit::{self, Failure};
 
 /// Test hook (insecure-dev builds only): `preselected` keeps the pre-ticked rows.
@@ -138,7 +138,8 @@ pub async fn run(
         return Err(Failure::unexpected(&response));
     };
 
-    commit(&target, &bytes, &rewritten)
+    ensure_unchanged(&target, &bytes)
+        .and_then(|()| commit(&target, &bytes, &rewritten))
         .map_err(|f| Failure { code: f.code, message: format!("{item_ref} was created, but {}", f.message) })?;
     eprintln!(
         "Moved {count} value{} to {item_ref}. {} is now mode 0600. Backup: {}. Delete it once `pgate run --env-file {} -- …` works.",
