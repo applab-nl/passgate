@@ -199,6 +199,12 @@ impl VaultPort for FakeVault {
         if !s.vaults.contains(&item.vault) {
             return Err(VaultError::NotFound(format!("vault \"{}\"", item.vault)));
         }
+        if s.items.iter().any(|i| i.vault == item.vault && i.title == item.title) {
+            return Err(VaultError::Invalid(format!(
+                "an item titled \"{}\" already exists in \"{}\"",
+                item.title, item.vault
+            )));
+        }
         let id = format!("item-new-{}", s.next_id);
         s.next_id += 1;
         let mut fields = Vec::new();
@@ -213,6 +219,9 @@ impl VaultPort for FakeVault {
         }
         if let Some(n) = &item.note {
             fields.push(("note".to_owned(), true, n.expose().to_owned()));
+        }
+        for f in &item.fields {
+            fields.push((f.field.clone(), true, f.value.expose().to_owned()));
         }
         let kind = match item.kind {
             ItemKind::Login => "login",
