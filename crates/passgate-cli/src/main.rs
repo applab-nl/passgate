@@ -131,7 +131,7 @@ enum ItemCmd {
         /// URL (login).
         #[arg(long)]
         url: Option<String>,
-        /// Read the password (login) or note text (note) from stdin.
+        /// Read the password (login) or note text (note, custom) from stdin.
         #[arg(long)]
         password_stdin: bool,
     },

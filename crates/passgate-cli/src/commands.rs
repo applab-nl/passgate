@@ -23,6 +23,8 @@ pub enum KindArg {
     Login,
     /// Secure note.
     Note,
+    /// Custom item (secret text only, no login fields).
+    Custom,
 }
 
 fn parse_ref(s: &str, need_field: bool) -> Result<ItemRef, Failure> {
@@ -183,12 +185,17 @@ pub async fn run(cli: Cli) -> Result<(), Failure> {
             let kind = match kind {
                 KindArg::Login => ItemKind::Login,
                 KindArg::Note => ItemKind::Note,
+                KindArg::Custom => ItemKind::Custom,
             };
+            if kind == ItemKind::Custom && (username.is_some() || url.is_some()) {
+                return Err(Failure::bad_request(
+                    "a custom item takes no username or url; use --password-stdin for its text",
+                ));
+            }
             let secret = if password_stdin { Some(read_stdin_line()?) } else { None };
             let (password, note) = match kind {
                 ItemKind::Login => (secret, None),
-                ItemKind::Note => (None, secret),
-                ItemKind::Custom => (None, None),
+                ItemKind::Note | ItemKind::Custom => (None, secret),
             };
             let item = NewItem { vault, kind, title, username, url, password, note, fields: vec![] };
             match call(&socket, Request::Create(item)).await? {

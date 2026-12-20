@@ -253,6 +253,37 @@ fn writes_take_values_from_stdin_only() {
 }
 
 #[test]
+fn item_create_custom_with_note_from_stdin() {
+    let e = Env::start();
+    e.user("approve");
+    e.pgate()
+        .args(["item", "create", "--vault", "Work", "--type", "custom", "--title", "X", "--password-stdin"])
+        .write_stdin("hello\n")
+        .assert()
+        .success();
+    let list = e.pgate().args(["item", "list", "--vault", "Work", "--json"]).output().unwrap();
+    let items: serde_json::Value = serde_json::from_slice(&list.stdout).unwrap();
+    let x = items.as_array().unwrap().iter().find(|i| i["title"] == "X").expect("custom item listed");
+    assert_eq!(x["type"], "custom");
+    let view = e.pgate().args(["item", "view", "pass://Work/X", "--json"]).output().unwrap();
+    let fields: serde_json::Value = serde_json::from_slice(&view.stdout).unwrap();
+    let names: Vec<&str> = fields.as_array().unwrap().iter().map(|f| f["name"].as_str().unwrap()).collect();
+    assert!(!names.contains(&"password"), "custom item has no password field: {names:?}");
+    assert!(names.contains(&"note"));
+}
+
+#[test]
+fn item_create_custom_rejects_username() {
+    let e = Env::start();
+    e.user("approve");
+    e.pgate()
+        .args(["item", "create", "--vault", "Work", "--type", "custom", "--title", "Y", "--username", "u"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("username"));
+}
+
+#[test]
 fn policy_prompt_sound_settings() {
     let e = Env::start();
     e.pgate()
