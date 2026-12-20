@@ -4,4 +4,5 @@
 // Task 8 wires this up and removes the allow.
 #![allow(dead_code)]
 
+pub mod classify;
 pub mod document;
