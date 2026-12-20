@@ -111,8 +111,9 @@ pub async fn run(
 
     let count = selected.len();
     let fields = take_fields(assignments, &selected);
-    let note = SecretValue::new(format!("Imported from {}", target.path.display()));
-    let item = NewItem { vault, kind, title, username: None, url: None, password: None, note: Some(note), fields };
+    // Proton Pass refuses a note on a login item.
+    let note = (kind != ItemKind::Login).then(|| SecretValue::new(format!("Imported from {}", target.path.display())));
+    let item = NewItem { vault, kind, title, username: None, url: None, password: None, note, fields };
     let response = tokio::select! {
         r = crate::commands::call(socket, Request::Create(item)) => r.map_err(|f| unchanged(f, &target.path, &item_ref))?,
         _ = interrupt.recv() => {

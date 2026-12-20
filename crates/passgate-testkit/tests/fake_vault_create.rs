@@ -66,3 +66,12 @@ async fn create_login_with_fields_reads_extra_fields() {
     assert_eq!(item.field("TOKEN").expect("TOKEN").value.expose(), "dummy-t");
     assert!(item.field("password").is_none());
 }
+
+#[tokio::test]
+async fn create_refuses_note_on_login_like_proton() {
+    let v = vault();
+    let mut s = spec(ItemKind::Login, "svc");
+    s.note = Some(SecretValue::new("dummy-note".into()));
+    let err = v.create(s).await.expect_err("login with note");
+    assert!(matches!(&err, VaultError::Invalid(m) if m == "a login item takes no note"), "{err:?}");
+}

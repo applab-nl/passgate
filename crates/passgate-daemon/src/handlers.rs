@@ -9,8 +9,8 @@ use passgate_backend_api::{IdentifyError, Item, VaultError};
 use passgate_domain::naming::{MAX_NEW_ITEM_FIELDS, new_field_problem};
 use passgate_domain::refs::ItemRef;
 use passgate_domain::{
-    AccessRequest, AuditEvent, AuditOutcome, DenyReason, MaskedDiff, Operation, Policy, PolicyChange, ProcessIdentity,
-    prompt_for,
+    AccessRequest, AuditEvent, AuditOutcome, DenyReason, ItemKind, MaskedDiff, Operation, Policy, PolicyChange,
+    ProcessIdentity, prompt_for,
 };
 use passgate_proto::{
     ErrorCode, FieldValue, NewItem, PolicyInfo, Request, ResolvePurpose, ResolvedValue, Response, SecretValue,
@@ -94,6 +94,18 @@ fn validated_field_names(n: &NewItem) -> Result<Vec<String>, Response> {
     Ok(names)
 }
 
+/// Refuses (fail closed, before any prompt) a create whose standard fields
+/// the item type cannot hold, as Proton Pass would after the prompt.
+fn check_kind_fields(n: &NewItem) -> Result<(), Response> {
+    match n.kind {
+        ItemKind::Login if n.note.is_some() => Err(err(ErrorCode::BadRequest, "a login item takes no note")),
+        ItemKind::Note | ItemKind::Custom if n.username.is_some() || n.url.is_some() || n.password.is_some() => {
+            Err(err(ErrorCode::BadRequest, "a note or custom item takes no username, url or password"))
+        }
+        _ => Ok(()),
+    }
+}
+
 /// Maps a wire request to the domain operation.
 fn operation_for(req: &Request) -> Result<Operation, Response> {
     Ok(match req {
@@ -131,6 +143,7 @@ fn operation_for(req: &Request) -> Result<Operation, Response> {
             }
         }
         Request::Create(n) => {
+            check_kind_fields(n)?;
             let fields = validated_field_names(n)?;
             Operation::Create { vault: n.vault.clone(), kind: n.kind, title: n.title.clone(), fields }
         }

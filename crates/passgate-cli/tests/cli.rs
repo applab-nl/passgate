@@ -500,3 +500,21 @@ fn env_import_rerun_offers_nothing_new() {
     assert!(!backup_of(&f).exists());
     assert_eq!(e.prompt_count(), 1);
 }
+
+#[test]
+fn env_import_as_login_stores_hidden_fields_and_no_note() {
+    let e = Env::start();
+    e.user("approve");
+    let f = e.env_file("API_KEY=dummyvalue123\n");
+    e.env_import(&f).args(["--type", "login"]).assert().success().stdout("");
+    let list = e.pgate().args(["item", "list", "--vault", "Work", "--json"]).output().unwrap();
+    let items: serde_json::Value = serde_json::from_slice(&list.stdout).unwrap();
+    let item = items.as_array().unwrap().iter().find(|i| i["title"] == "proj .env").expect("item listed");
+    assert_eq!(item["type"], "login");
+    let view = e.pgate().args(["item", "view", "pass://Work/proj .env", "--json"]).output().unwrap();
+    let fields: serde_json::Value = serde_json::from_slice(&view.stdout).unwrap();
+    let fields = fields.as_array().unwrap();
+    let key = fields.iter().find(|f| f["name"] == "API_KEY").expect("API_KEY field");
+    assert_eq!(key["secret"], true);
+    assert!(fields.iter().all(|f| f["name"] != "note"), "no note: {fields:?}");
+}

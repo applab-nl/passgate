@@ -547,3 +547,19 @@ async fn create_with_too_many_fields_is_refused_before_prompt() {
     assert!(matches!(r, Response::Error { code: ErrorCode::BadRequest, .. }), "{r:?}");
     assert_eq!(h.prompts(), 0);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn create_with_fields_the_kind_cannot_hold_is_refused_before_prompt() {
+    let h = Harness::start().await;
+    let login_with_note =
+        NewItem { kind: ItemKind::Login, note: Some(SecretValue::new("n".into())), ..custom_item(&[]) };
+    let custom_with_username = NewItem { username: Some("u".into()), ..custom_item(&[]) };
+    let note_with_url = NewItem { kind: ItemKind::Note, url: Some("https://x".into()), ..custom_item(&[]) };
+    let custom_with_password = NewItem { password: Some(SecretValue::new("p".into())), ..custom_item(&[]) };
+    for item in [login_with_note, custom_with_username, note_with_url, custom_with_password] {
+        h.user(UserAction::Approve);
+        let r = h.call(Request::Create(item)).await;
+        assert!(matches!(r, Response::Error { code: ErrorCode::BadRequest, .. }), "{r:?}");
+    }
+    assert_eq!(h.prompts(), 0);
+}

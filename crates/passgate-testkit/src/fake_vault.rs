@@ -196,6 +196,9 @@ impl VaultPort for FakeVault {
 
     async fn create(&self, item: NewItemSpec) -> Result<String, VaultError> {
         let mut s = self.unlocked().await?;
+        if item.kind == ItemKind::Login && item.note.is_some() {
+            return Err(VaultError::Invalid("a login item takes no note".into()));
+        }
         if matches!(item.kind, ItemKind::Note | ItemKind::Custom)
             && (item.username.is_some() || item.url.is_some() || item.password.is_some())
         {
