@@ -497,7 +497,8 @@ fn custom_item(fields: &[(&str, &str)]) -> NewItem {
 async fn inv6_create_with_fields_prompt_shows_names_not_values() {
     let h = Harness::start().await;
     h.user(UserAction::Approve);
-    h.call(Request::Create(custom_item(&[("API_KEY", "canary-field-value-1")]))).await;
+    let r = h.call(Request::Create(custom_item(&[("API_KEY", "canary-field-value-1")]))).await;
+    assert!(matches!(r, Response::Created { .. }), "{r:?}");
     let prompts = h.backend.prompts();
     let last = prompts.last().expect("a prompt");
     assert!(last.contains("API_KEY"), "{last}");
@@ -507,8 +508,17 @@ async fn inv6_create_with_fields_prompt_shows_names_not_values() {
 #[tokio::test(flavor = "multi_thread")]
 async fn inv4_create_with_fields_needs_fresh_approval_and_allow_writes() {
     let h = Harness::start().await;
+    // A live read grant must not let a create through unprompted.
     h.user(UserAction::Approve);
-    h.call(Request::PolicySet(PolicyChange::AllowWrites(false))).await;
+    h.call(get("pass://Test/Github/password")).await;
+    let before = h.prompts();
+    h.user(UserAction::Approve);
+    let r = h.call(Request::Create(custom_item(&[("API_KEY", "v")]))).await;
+    assert!(matches!(r, Response::Created { .. }), "{r:?}");
+    assert_eq!(h.prompts(), before + 1, "create prompts despite the read grant");
+    h.user(UserAction::Approve);
+    let r = h.call(Request::PolicySet(PolicyChange::AllowWrites(false))).await;
+    assert!(matches!(r, Response::Policy(_)), "{r:?}");
     let before = h.prompts();
     let r = h.call(Request::Create(custom_item(&[("API_KEY", "v")]))).await;
     assert!(is_denied(&r), "{r:?}");

@@ -110,7 +110,7 @@ mod tests {
     use crate::operation::ItemKind;
 
     #[test]
-    fn inv9_create_audit_records_field_names() {
+    fn create_audit_records_field_names() {
         let op = Operation::Create {
             vault: "V".into(),
             kind: ItemKind::Custom,
