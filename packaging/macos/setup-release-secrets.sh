@@ -57,13 +57,31 @@ echo "3/3 Copying the Developer ID identity. macOS asks for your login password 
 P12PW="$(openssl rand -hex 16)"   # throwaway, protects only the temp file
 security export -k "$HOME/Library/Keychains/login.keychain-db" -t identities -f pkcs12 -P "$P12PW" -o "$TMP/id.p12"
 security import "$TMP/id.p12" -k "$KC" -f pkcs12 -P "$P12PW" -T /usr/bin/codesign >/dev/null
-# Keep only SIGNING_IDENTITY (a SHA-1 hash or the full name).
-security find-identity -v -p codesigning "$KC" | sed -n 's/^ *[0-9]*) \([0-9A-F]\{40\}\) "\(.*\)"$/\1 \2/p' |
-  while read -r hash name; do
-    if [ "$hash" != "$SIGNING_IDENTITY" ] && [ "$name" != "$SIGNING_IDENTITY" ]; then
-      security delete-identity -Z "$hash" "$KC" >/dev/null
-    fi
-  done
+# Keep only SIGNING_IDENTITY. The export took every identity in the login keychain, so first resolve
+# it to one hash: a name is allowed only when exactly one valid code-signing identity carries it
+# (several Developer ID identities of one person share a name).
+if [[ "$SIGNING_IDENTITY" =~ ^[0-9A-F]{40}$ ]]; then
+  KEEP="$SIGNING_IDENTITY"
+else
+  KEEP="$(security find-identity -v -p codesigning "$KC" \
+    | sed -n 's/^ *[0-9]*) \([0-9A-F]\{40\}\) "\(.*\)"$/\1 \2/p' \
+    | awk -v n="$SIGNING_IDENTITY" '{h=$1; $1=""; sub(/^ /,""); if ($0==n) print h}' | sort -u)"
+  [ "$(printf '%s\n' "$KEEP" | grep -c .)" = 1 ] \
+    || { echo "ERROR: '$SIGNING_IDENTITY' names $(printf '%s\n' "$KEEP" | grep -c .) valid identities; set SIGNING_IDENTITY to the SHA-1 hash" >&2; exit 1; }
+fi
+# Then delete every other identity, under any policy and validity (no -p, no -v): expired identities
+# and ones that cannot sign code were copied too. An expired one's line ends in
+# "(CSSMERR_TP_CERT_EXPIRED)", so match only the hash.
+identity_hashes() {
+  security find-identity "$KC" | sed -n 's/^ *[0-9]*) \([0-9A-F]\{40\}\) .*$/\1/p' | sort -u
+}
+identity_hashes | while read -r hash; do
+  [ "$hash" = "$KEEP" ] || security delete-identity -Z "$hash" "$KC" >/dev/null
+done
+[ "$(identity_hashes)" = "$KEEP" ] \
+  || { echo "ERROR: $KC must hold exactly the identity $KEEP; it holds: $(identity_hashes | tr '\n' ' ')" >&2; exit 1; }
+grep -q " $KEEP " <<<"$(security find-identity -v -p codesigning "$KC")" \
+  || { echo "ERROR: the identity $KEEP is in $KC but not valid for code signing" >&2; exit 1; }
 printf 'set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "%s" "%s"\n' "$PW" "$KC" | security -i >/dev/null
 unset PW
 security lock-keychain "$KC"
