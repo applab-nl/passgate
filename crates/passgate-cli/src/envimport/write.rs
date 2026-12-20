@@ -40,7 +40,7 @@ pub fn preflight(file: &Path) -> Result<Target, Failure> {
     if std::fs::symlink_metadata(&backup).is_ok() {
         return Err(Failure::bad_request(format!("{} already exists; move it away first", backup.display())));
     }
-    if in_git_work_tree(&dir) && !git_ignores(&dir, &backup) {
+    if in_git_work_tree(&dir)? && !git_ignores(&dir, &backup) {
         return Err(Failure::bad_request(format!(
             "add \"{}\" (or \"*.pgate-backup\") to .gitignore",
             backup_name.to_string_lossy()
@@ -49,25 +49,45 @@ pub fn preflight(file: &Path) -> Result<Target, Failure> {
     Ok(Target { path, backup })
 }
 
-/// True when `dir` is inside a git work tree. A missing `git` counts as outside.
-fn in_git_work_tree(dir: &Path) -> bool {
-    Command::new("git")
+/// A git command for `dir` that cannot run commands from the repo's own config.
+/// The user's global config stays: a global `core.excludesFile` is a real ignore source.
+fn git(dir: &Path) -> Command {
+    let mut c = Command::new("git");
+    c.args(["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null"])
         .arg("-C")
         .arg(dir)
-        .args(["rev-parse", "--is-inside-work-tree"])
-        .stdin(Stdio::null())
-        .stderr(Stdio::null())
-        .output()
-        .is_ok_and(|o| o.status.success() && o.stdout.starts_with(b"true"))
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("LC_ALL", "C")
+        .env_remove("GIT_DIR")
+        .env_remove("GIT_WORK_TREE")
+        .env_remove("GIT_INDEX_FILE")
+        .stdin(Stdio::null());
+    c
+}
+
+/// True when `dir` is inside a git work tree. Missing `git` or "not a git
+/// repository" count as outside; any other git failure refuses (fail closed).
+fn in_git_work_tree(dir: &Path) -> Result<bool, Failure> {
+    let Ok(out) = git(dir).args(["rev-parse", "--is-inside-work-tree"]).output() else {
+        return Ok(false);
+    };
+    if out.status.success() {
+        return Ok(out.stdout.starts_with(b"true"));
+    }
+    if String::from_utf8_lossy(&out.stderr).contains("not a git repository") {
+        return Ok(false);
+    }
+    Err(Failure::bad_request(format!(
+        "cannot tell whether {} is in a git work tree (git {}); fix the repository and retry",
+        dir.display(),
+        out.status
+    )))
 }
 
 fn git_ignores(dir: &Path, path: &Path) -> bool {
-    Command::new("git")
-        .arg("-C")
-        .arg(dir)
-        .args(["check-ignore", "-q"])
+    git(dir)
+        .args(["check-ignore", "--no-index", "-q"])
         .arg(path)
-        .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .status()
@@ -81,9 +101,13 @@ pub fn commit(t: &Target, original: &[u8], rewritten: &[u8]) -> Result<(), Failu
     write_new(&t.backup, original).map_err(|e| Failure::error(format!("cannot write {}: {e}", t.backup.display())))?;
     let dir = t.path.parent().ok_or_else(|| Failure::error("env file has no parent directory"))?;
     let tmp = dir.join(format!(".pgate-tmp-{}-{:x}", std::process::id(), nanos()));
-    let result = write_new(&tmp, rewritten).and_then(|()| std::fs::rename(&tmp, &t.path));
+    // write_new removes its own partial file; only a created temp needs cleanup here.
+    let result = write_new(&tmp, rewritten).and_then(|()| {
+        std::fs::rename(&tmp, &t.path).inspect_err(|_| {
+            let _ = std::fs::remove_file(&tmp);
+        })
+    });
     if let Err(e) = result {
-        let _ = std::fs::remove_file(&tmp);
         return Err(Failure::error(format!(
             "cannot rewrite {} ({e}); the original is unchanged and the backup is at {}",
             t.path.display(),
@@ -98,10 +122,15 @@ pub fn commit(t: &Target, original: &[u8], rewritten: &[u8]) -> Result<(), Failu
 }
 
 /// Creates `path` exclusively with mode 0600, writes `bytes` and fsyncs.
+/// If a write fails after the file was created, the partial file is removed.
+/// A failed `open` (for example `AlreadyExists`) never removes anything.
 fn write_new(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     let mut f = OpenOptions::new().write(true).create_new(true).mode(0o600).open(path)?;
-    f.write_all(bytes)?;
-    f.sync_all()
+    let written = f.write_all(bytes).and_then(|()| f.sync_all());
+    if written.is_err() {
+        let _ = std::fs::remove_file(path);
+    }
+    written
 }
 
 fn nanos() -> u128 {
@@ -120,6 +149,18 @@ mod tests {
 
     fn git_init(dir: &Path) {
         let ok = Command::new("git").arg("-C").arg(dir).args(["init", "-q"]).status().unwrap().success();
+        assert!(ok);
+        // Isolate from a developer's global excludes.
+        let empty = dir.join(".git").join("empty-excludes");
+        std::fs::write(&empty, b"").unwrap();
+        let ok = Command::new("git")
+            .arg("-C")
+            .arg(dir)
+            .args(["config", "core.excludesFile"])
+            .arg(&empty)
+            .status()
+            .unwrap()
+            .success();
         assert!(ok);
     }
 
@@ -178,6 +219,28 @@ mod tests {
         let f = env_file(d.path());
         let t = preflight(&f).unwrap();
         assert_eq!(t.backup.file_name().unwrap(), ".env.pgate-backup");
+    }
+
+    #[test]
+    fn preflight_refuses_when_git_fails_for_other_reasons() {
+        if !git_available() {
+            eprintln!("git missing: skipping");
+            return;
+        }
+        let d = tempfile::tempdir().unwrap();
+        std::fs::write(d.path().join(".git"), b"garbage").unwrap();
+        let f = env_file(d.path());
+        let err = preflight(&f).unwrap_err();
+        assert!(err.message.contains("git work tree"), "{}", err.message);
+    }
+
+    #[test]
+    fn write_new_never_removes_existing_file() {
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path().join("x");
+        std::fs::write(&p, b"keep").unwrap();
+        assert!(write_new(&p, b"new").is_err());
+        assert_eq!(std::fs::read(&p).unwrap(), b"keep");
     }
 
     #[test]
