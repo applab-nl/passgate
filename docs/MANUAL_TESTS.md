@@ -119,6 +119,23 @@ C7–C13 can be run guided: `scripts/manual-test-prompt-sound.sh` sets the polic
 | D6 | Repeat D5 immediately | prompts again (writes never use grants) |
 | D7 | `pgate item delete pass://PassgateTest/Tmp` | prompt; item in the Proton trash |
 
+### D8. Env import against Proton (real `create_custom` and duplicate-title paths)
+
+These paths have no automated test against the real backend. Use throwaway values only.
+
+| # | Step | Expected |
+|---|---|---|
+| D8.1 | `mkdir -p /tmp/pgimport && cd /tmp/pgimport && printf 'API_KEY=dummy-%s\nPORT=3000\n# keep\nNEXT_PUBLIC_X=y\n' "$RANDOM" > .env` | file exists; `/tmp` is outside any git work tree |
+| D8.2 | In Terminal: `pgate env import .env --vault PassgateTest` | checklist on the terminal: header shows the file, vault `PassgateTest`, title `pgimport .env`, type custom; rows show name, `len N` and a shape, never a value; `API_KEY` ticked, `PORT` and `NEXT_PUBLIC_X` not |
+| D8.3 | Press Esc | `aborted, nothing changed`, exit 0; `.env` unchanged, no `.env.pgate-backup` |
+| D8.4 | Run D8.2 again, press Enter | one Touch ID prompt titled `Create custom item "pgimport .env" (PassgateTest)`, with a `Fields (values hidden): API_KEY` line, the requester and chain; no value anywhere in the prompt |
+| D8.5 | Touch the sensor | stderr: `Moved 1 value to pass://PassgateTest/pgimport .env`, mode 0600 and the backup path; `.env` has `API_KEY="pass://PassgateTest/pgimport .env/API_KEY"` and the other lines unchanged; `ls -l` shows `.env` and `.env.pgate-backup` as `-rw-------`; the backup equals the original |
+| D8.6 | In the Proton Pass app, open `pgimport .env` in `PassgateTest` | an "Other" item with a hidden field `API_KEY` holding the dummy value and the note `Imported from /private/tmp/pgimport/.env` |
+| D8.7 | `pgate run --env-file .env -- sh -c 'test "$API_KEY" = "$(grep API_KEY .env.pgate-backup \| cut -d= -f2)" && echo ok'` | one prompt; prints `ok` |
+| D8.8 | `cp .env.pgate-backup .env && rm .env.pgate-backup && pgate env import .env --vault PassgateTest`, Enter, touch the sensor | refused with `already exists` naming the title; `.env` unchanged, no backup created |
+| D8.9 | In a git repo without `*.pgate-backup` in `.gitignore`: `pgate env import .env --vault PassgateTest` | refused before the checklist and before any prompt, naming the `.gitignore` line to add |
+| D8.10 | Clean up: `pgate item delete "pass://PassgateTest/pgimport .env"`; `rm -r /tmp/pgimport` | item in the Proton trash |
+
 ## E. Clean account install (slice 7)
 
 1. Create a new macOS user, log in, enrol a fingerprint for it.

@@ -84,10 +84,27 @@ pgate get pass://Work/GitHub/password         # Touch ID, then prints the value 
 pgate run --env-file .env -- npm run deploy   # one Touch ID for every pass:// value in .env and the environment
 pgate inject -i config.tpl -o config.yml      # fills {{ pass://... }} placeholders; output file is mode 0600
 pgate item list --vault Work                  # Touch ID
+pgate env import .env --vault Work            # checklist, one Touch ID; moves the values into an item, rewrites .env
 pgate status                                  # no Touch ID; shows no item data
 ```
 
-All commands: `login`, `logout`, `status`, `vault list`, `item list|view|create|edit|delete`, `get`, `run`, `inject`, `policy show|set`, `audit tail`, `completions`. Add `--json` for machine-readable output. Secret values are never accepted as arguments: `item create --password-stdin` and `item edit --set password=-` read them from stdin.
+All commands: `login`, `logout`, `status`, `vault list`, `item list|view|create|edit|delete`, `get`, `run`, `inject`, `env import`, `policy show|set`, `audit tail`, `completions`. Add `--json` for machine-readable output. Secret values are never accepted as arguments: `item create --password-stdin` and `item edit --set password=-` read them from stdin.
+
+`item create --type login|note|custom` picks the item type (default `login`). A `custom` item is Proton Pass's "Other" type: a title, a note (from `--password-stdin`) and nothing else.
+
+### Moving an env file into Proton Pass
+
+```sh
+pgate env import .env.local --vault Work [--title "myapp .env.local"] [--type custom|login|note]
+```
+
+`env import` moves the literal values of an env file into one new item, then rewrites the file so `pgate run --env-file` reads them from Proton Pass:
+
+1. It lists every `KEY=VALUE` line in a checklist showing the name, the value's length and a shape hint (`looks random`, `URL with credentials`, `number`, …), never the value. Likely secrets are pre-ticked; public-by-design names (`NEXT_PUBLIC_*`, `*_ANON_KEY`, …) are not. Space toggles, `a` toggles all, Enter confirms, Esc aborts.
+2. One Touch ID prompt shows the vault, title, type and the field names. On approval the daemon creates the item (default type `custom`, title `<directory> <file name>`) with one hidden field per selected value and the note `Imported from <path>`.
+3. The original file is copied to `<file>.pgate-backup` (mode 0600). Each selected value is replaced by `"pass://<vault>/<title>/<KEY>"`; comments, order and unselected lines stay byte for byte. The rewritten file is mode 0600.
+
+It refuses before the prompt when there is no terminal (an agent cannot run it), when `pgate run` could not load the file, when the backup already exists, or when the file is in a git work tree and the backup would not be ignored (add `*.pgate-backup` to `.gitignore`). It also refuses when the vault already has an item with that title. Lines that are already `pass://` references, empty values and values another loader might read differently (inline `#` comments, `$VAR` expansion, backslash escapes) are never moved. Delete the backup once `pgate run --env-file <file> -- …` works.
 
 ### Shell completion
 

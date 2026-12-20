@@ -74,6 +74,9 @@ enum Command {
         #[arg(long)]
         force: bool,
     },
+    /// Env file commands.
+    #[command(subcommand)]
+    Env(EnvCmd),
     /// Policy commands.
     #[command(subcommand)]
     Policy(PolicyCmd),
@@ -148,6 +151,27 @@ enum ItemCmd {
     Delete {
         /// pass://<vault>/<item>
         reference: String,
+    },
+}
+
+#[derive(Subcommand)]
+enum EnvCmd {
+    /// Move values from an env file into one new item, then rewrite the file
+    /// with pass:// references. Interactive: pick the values in a checklist,
+    /// approve once with Touch ID. Keeps a git-ignored backup of the original.
+    Import {
+        /// Env file with KEY=VALUE lines, rewritten in place.
+        #[arg(value_hint = ValueHint::FilePath)]
+        file: PathBuf,
+        /// Vault for the new item.
+        #[arg(long)]
+        vault: String,
+        /// Item title (default: "<directory name> <file name>").
+        #[arg(long)]
+        title: Option<String>,
+        /// Item type; the values become hidden fields.
+        #[arg(long = "type", value_enum, default_value = "custom")]
+        kind: commands::KindArg,
     },
 }
 

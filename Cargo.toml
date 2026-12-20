@@ -80,6 +80,8 @@ objc2-local-authentication = { version = "0.3", default-features = false }
 objc2-service-management = { version = "0.3", default-features = false }
 rustix = { version = "1", features = ["process"] }
 rpassword = "7"
+# Checklist for `pgate env import` (docs/decisions/0015-env-import.md); no editor/password prompts.
+dialoguer = { version = "0.12", default-features = false }
 
 proptest = "1"
 insta = "1"
