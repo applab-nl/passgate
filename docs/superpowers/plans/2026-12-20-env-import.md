@@ -45,7 +45,7 @@ Executed subagent-driven on branch `feat/env-import`. Ticked steps are done and 
 | 5 Env document | done, reviewed (1 fix round) | d269b7c, 4dfce5d |
 | 6 Classification | done, reviewed | 34fae1b |
 | 7 Backup and rewrite | done, reviewed (2 fix rounds) | 1610aaf, 3cc53da, e994b97 |
-| 8 `env import` command | in progress | |
+| 8 `env import` command | done, reviewed; manual Touch ID check (MANUAL_TESTS D8) pending, needs the owner | 4e30f29, a907286 |
 
 ### Changes from the plan (rulings during execution)
 - Task 1/2: the create prompt's `Fields (values hidden): …` line is capped at `MAX_LINE_CHARS` and, when not all names fit, ends with `… and N more` (spec INV-6 wording). The create audit record lists field names (`fields: A,B`), never values.
@@ -57,7 +57,9 @@ Executed subagent-driven on branch `feat/env-import`. Ticked steps are done and 
 - Task 7: `commit` takes `&[u8]` (caller owns `Zeroizing` buffers); temp file `.pgate-tmp-<pid>-<nanos>` in the same directory, `create_new`, mode 0600; partial backup/temp files are removed only if this process created them; if the rename fails the backup is kept and the original untouched.
 - Task 7 (security review): git runs hardened: `-c core.fsmonitor=false -c core.hooksPath=/dev/null`, `GIT_CONFIG_NOSYSTEM=1`, `LC_ALL=C`, `GIT_DIR`/`GIT_WORK_TREE`/`GIT_INDEX_FILE` removed, stdin null. The user's global config (global excludes) is kept. `check-ignore` reads the index (no `--no-index`), so a backup path that is already tracked counts as not ignored and is refused (second security review).
 - Task 7 (INV-11): "outside a git work tree" only when git is missing or says "not a git repository"; any other git failure (e.g. dubious ownership, broken `.git`) refuses the import.
-- Task 8 (dispatched with): `preflight` runs before the file is read and before the prompt; the file is read via the canonical `Target.path`; the summary mentions that the file is now mode 0600; `rewrite` returns `Zeroizing<Vec<u8>>`, file bytes are read into `Zeroizing<Vec<u8>>`, the output `String` uses `with_capacity`. The manual Touch ID test must exercise the real Proton `create_custom` and duplicate-title paths (they have no automated test).
+- Task 8: order is terminal check → `preflight` → read (canonical `Target.path`, into `Zeroizing<Vec<u8>>`) → parse → checklist → rewrite + self-check → one create request → backup + atomic rewrite. `rewrite` returns `Zeroizing<Vec<u8>>`. Superseded lines are listed on stderr; ambiguous/reserved rows are listed as not importable and are not selectable. The summary mentions mode 0600. The tracked-backup refusal mentions `git rm --cached`. `dialoguer` draws on stderr; Esc/Ctrl-C in the checklist exit 0 with "aborted, nothing changed"; Ctrl-C while waiting for the daemon exits 1 and says to check whether the item exists. The test-only `PresetSelector` exists only with the `insecure-dev` feature.
+- Task 8 (implementer addition, reviewed): before the prompt the rewritten file is re-parsed and must read back exactly the new references, so a title that would break the file is refused before anything is created.
+- Task 8 consequence: a re-run refuses while `<FILE>.pgate-backup` exists (preflight runs first); delete the backup once `pgate run` works, as the summary says.
 
 ### Deferred minor findings (for the final review)
 - Audit/edit field names are joined with `,` although `validate_segment` allows commas (pre-existing pattern; env keys cannot contain commas).
@@ -65,6 +67,7 @@ Executed subagent-driven on branch `feat/env-import`. Ticked steps are done and 
 - `me.items` decrypts the whole vault on each create (one create per file, acceptable).
 - Classification: spaces count as a symbol, so long prose values pre-tick as "looks random" (spec-literal; the user can untick). Test breadth: other random prefixes, 19/20 length boundary, `127.0.0.1`.
 - `K=pass://… # x` is classified Reference before ambiguity (never offered, harmless).
+- Task 8: an unexpected daemon response lacks the "file unchanged, check whether the item exists" hint; the self-check should also run `envfile::parse`; the self-check refusal names only the title (vault too); no CLI test pins preflight-before-checklist; two literals not asserted absent from stderr; the end-to-end INV test is not named `inv6_/inv9_`; the default title follows a symlinked file's target directory; MANUAL_TESTS lacks a positive git-ignored case; pre-existing `cargo deny` license-not-encountered warnings.
 
 ---
 
@@ -222,11 +225,11 @@ Executed subagent-driven on branch `feat/env-import`. Ticked steps are done and 
   ```
   `preflight` refuses: symlink (`symlink_metadata`), backup already exists, inside a git work tree (`git -C <dir> rev-parse --is-inside-work-tree`) and `git check-ignore -q <backup>` exits non-zero → message `add "<file name>.pgate-backup" (or "*.pgate-backup") to .gitignore`. `commit` writes the backup with `OpenOptions::create_new` + mode 0600 + fsync, then temp file in the same dir (0600) + fsync + rename over `path`.
 
-- [ ] **Step 1: Failing tests**: `preflight_refuses_symlink`; `preflight_refuses_existing_backup`; `preflight_refuses_unignored_backup_in_git` (repo without ignore rule); `preflight_accepts_ignored_backup` (`.gitignore` has `*.pgate-backup`); `preflight_accepts_outside_git`; `commit_writes_backup_and_rewrites_atomically` (backup bytes == original, file bytes == rewritten, both mode 0600).
-- [ ] **Step 2: Run** `cargo nextest run -p passgate-cli envimport::write` — FAIL.
-- [ ] **Step 3: Implement** as specified above.
-- [ ] **Step 4: Run** — PASS.
-- [ ] **Step 5: Commit** `✨ feat(cli): backup and atomic rewrite for env import`
+- [x] **Step 1: Failing tests**: `preflight_refuses_symlink`; `preflight_refuses_existing_backup`; `preflight_refuses_unignored_backup_in_git` (repo without ignore rule); `preflight_accepts_ignored_backup` (`.gitignore` has `*.pgate-backup`); `preflight_accepts_outside_git`; `commit_writes_backup_and_rewrites_atomically` (backup bytes == original, file bytes == rewritten, both mode 0600).
+- [x] **Step 2: Run** `cargo nextest run -p passgate-cli envimport::write` — FAIL.
+- [x] **Step 3: Implement** as specified above.
+- [x] **Step 4: Run** — PASS.
+- [x] **Step 5: Commit** `✨ feat(cli): backup and atomic rewrite for env import`
 
 ### Task 8: `pgate env import` command, checklist, docs
 
@@ -243,15 +246,15 @@ Executed subagent-driven on branch `feat/env-import`. Ticked steps are done and 
 
 Flow in `command.rs`: terminal check (`std::io::stdin().is_terminal() && std::io::stderr().is_terminal()`, else exit 2 with `env import needs an interactive terminal; run it yourself`) → read bytes → `Document::parse` → `preflight` → title default and `ItemRef::new(vault, title, Some(key))` validation → `classify` → print blocked/superseded rows to stderr (line, name, reason) → `select` (header: file, vault, title, type; labels `NAME  len N  shape  [note]`, preselected ticked; blocked rows not selectable) → nothing selected or aborted → exit 0, no changes → selected > 200 → refuse → `Request::Create(NewItem { kind, title, vault, note: Some("Imported from <abs path>"), fields, .. })` → on `Created`: `rewrite` + `commit`; stderr summary `Moved N values to pass://<vault>/<title>. Backup: <path>. Delete it once \`pgate run --env-file <file> -- …\` works.` → on error/denied: nothing written, existing exit codes (3 for denied).
 
-- [ ] **Step 1: Failing tests** (`cli.rs`, fake daemon harness, dummy values):
+- [x] **Step 1: Failing tests** (`cli.rs`, fake daemon harness, dummy values):
   - `env_import_refuses_without_terminal` (no preset env) → exit 2, stderr contains `interactive terminal`, file unchanged.
   - `env_import_moves_preselected_values` (preset): file with `API_KEY=dummyvalue123`, `PORT=3000`, `# c`, `NEXT_PUBLIC_X=y` → exit 0; file now has `API_KEY="pass://Work/<dir> .env/API_KEY"`, other lines byte-identical; backup equals original; `pgate run --env-file <file> -- sh -c 'test "$API_KEY" = dummyvalue123'` exits 0; `assert_no_canary` on stdout/stderr with a canary value.
   - `env_import_denied_leaves_file_untouched` → exit 3, no backup.
   - `env_import_existing_title_refused` → non-zero, file untouched, no backup.
   - `env_import_refuses_more_than_200` → 201 `KEY_n` rows → refused before prompt (fake prompt count unchanged).
   - `env_import_rerun_offers_nothing_new` → second run: no rows, exit 0, message `nothing to import`.
-- [ ] **Step 2: Run** `cargo nextest run -p passgate-cli --features passgate-cli/insecure-dev,passgate-daemon/insecure-dev env_import` — FAIL.
-- [ ] **Step 3: Implement** the command, `DialoguerSelector` (`dialoguer::MultiSelect` on stderr term, `items_checked`), preset selector, docs. Run `cargo deny check`.
-- [ ] **Step 4: Run** the full local gate from Global Constraints — PASS; `cargo deny check` clean.
+- [x] **Step 2: Run** `cargo nextest run -p passgate-cli --features passgate-cli/insecure-dev,passgate-daemon/insecure-dev env_import` — FAIL.
+- [x] **Step 3: Implement** the command, `DialoguerSelector` (`dialoguer::MultiSelect` on stderr term, `items_checked`), preset selector, docs. Run `cargo deny check`.
+- [x] **Step 4: Run** the full local gate from Global Constraints — PASS; `cargo deny check` clean.
 - [ ] **Step 5: Manual check** on a throwaway file with a real terminal and Touch ID (`docs/MANUAL_TESTS.md` new step).
-- [ ] **Step 6: Commit** `✨ feat(cli): pgate env import`
+- [x] **Step 6: Commit** `✨ feat(cli): pgate env import`
