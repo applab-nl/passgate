@@ -134,7 +134,9 @@ These paths have no automated test against the real backend. Use throwaway value
 | D8.7 | `pgate run --env-file .env -- sh -c 'test "$API_KEY" = "$(grep API_KEY .env.pgate-backup \| cut -d= -f2)" && echo ok'` | one prompt; prints `ok` |
 | D8.8 | `cp .env.pgate-backup .env && rm .env.pgate-backup && pgate env import .env --vault PassgateTest`, Enter, touch the sensor | refused with `already exists` naming the title; `.env` unchanged, no backup created |
 | D8.9 | In a git repo without `*.pgate-backup` in `.gitignore`: `pgate env import .env --vault PassgateTest` | refused before the checklist and before any prompt, naming the `.gitignore` line to add |
-| D8.10 | Clean up: `pgate item delete "pass://PassgateTest/pgimport .env"`; `rm -r /tmp/pgimport` | item in the Proton trash |
+| D8.10 | `mkdir -p /tmp/pgimport-git && cd /tmp/pgimport-git && git init -q && echo '*.pgate-backup' > .gitignore && printf 'API_KEY=dummy-%s\n' "$RANDOM" > .env && pgate env import .env --vault PassgateTest`, Enter, touch the sensor | succeeds (`Moved 1 value to pass://PassgateTest/pgimport-git .env`); `git status --porcelain --ignored` lists `.env.pgate-backup` only as ignored (`!!`), and plain `git status` does not show it |
+| D8.11 | `mkdir -p /tmp/pgimport-login && cd /tmp/pgimport-login && printf 'API_KEY=dummy-%s\n' "$RANDOM" > .env && pgate env import .env --vault PassgateTest --type login`, Enter, touch the sensor | prompt titled `Create login item "pgimport-login .env" (PassgateTest)`; succeeds; in the Proton Pass app the item is a login with a hidden field `API_KEY` and no note |
+| D8.12 | Clean up: `pgate item delete "pass://PassgateTest/pgimport .env"`, the same for `pgimport-git .env` and `pgimport-login .env`; `rm -r /tmp/pgimport /tmp/pgimport-git /tmp/pgimport-login` | items in the Proton trash |
 
 ## E. Clean account install (slice 7)
 

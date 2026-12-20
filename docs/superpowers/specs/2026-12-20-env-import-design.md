@@ -1,6 +1,6 @@
 # Env import: design
 
-Date: 2026-12-20. Status: proposed.
+Date: 2026-12-20. Status: implemented.
 
 ## Why
 The owner is moving every local secret into Proton Pass, reached only through

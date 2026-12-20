@@ -97,8 +97,8 @@ pub enum Operation {
         kind: ItemKind,
         /// Title of the new item.
         title: String,
-        /// Names of the fields to create (custom items); values are never part
-        /// of a request description (INV-6, INV-9).
+        /// Names of the extra hidden fields to create, for any item kind;
+        /// values are never part of a request description (INV-6, INV-9).
         fields: Vec<String>,
     },
     /// Change fields of an item.
