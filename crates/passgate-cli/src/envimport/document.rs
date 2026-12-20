@@ -6,6 +6,7 @@ use std::collections::HashMap;
 use std::ops::Range;
 
 use passgate_proto::SecretValue;
+use zeroize::Zeroizing;
 
 use crate::envfile;
 use crate::exit::Failure;
@@ -32,19 +33,24 @@ pub struct Assignment {
     pub status: RowStatus,
 }
 
-#[derive(Debug)]
 struct Line {
-    /// Line text without its ending.
-    text: String,
+    /// Line text without its ending; holds secret values, wiped on drop.
+    text: Zeroizing<String>,
     /// `"\n"`, `"\r\n"` or empty (last line without newline).
     ending: String,
     /// Byte range of the value (including quotes) within `text`.
     value_span: Option<Range<usize>>,
 }
 
-#[derive(Debug)]
 pub struct Document {
     lines: Vec<Line>,
+}
+
+/// Redacted: the lines hold secret values, so only their count is shown.
+impl std::fmt::Debug for Document {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Document").field("lines", &self.lines.len()).finish_non_exhaustive()
+    }
 }
 
 impl Document {
@@ -59,7 +65,7 @@ impl Document {
         for (i, raw) in text.split_inclusive('\n').enumerate() {
             let content_len = raw.trim_end_matches(['\n', '\r']).len();
             let ending = raw[raw.trim_end_matches('\n').trim_end_matches('\r').len()..].to_owned();
-            let text = raw[..content_len].to_owned();
+            let text = Zeroizing::new(raw[..content_len].to_owned());
             let mut value_span = None;
             if let Some((key, span)) = locate(&text) {
                 let value_text = &text[span.clone()];
@@ -90,8 +96,15 @@ impl Document {
 
     /// Replaces the value text (quotes included) on the given 1-based lines;
     /// everything else is reproduced byte for byte.
-    pub fn rewrite(&self, replace: &[(usize, String)]) -> Vec<u8> {
-        let mut out = String::new();
+    ///
+    /// Fails, naming the line, if a replacement targets a line without a value.
+    pub fn rewrite(&self, replace: &[(usize, String)]) -> Result<Vec<u8>, Failure> {
+        for (n, _) in replace {
+            if self.lines.get(n.wrapping_sub(1)).is_none_or(|l| l.value_span.is_none()) {
+                return Err(Failure::bad_request(format!("env file line {n}: no value to replace")));
+            }
+        }
+        let mut out = Zeroizing::new(String::new());
         for (i, line) in self.lines.iter().enumerate() {
             match (&line.value_span, replace.iter().rfind(|(n, _)| *n == i + 1)) {
                 (Some(span), Some((_, new))) => {
@@ -103,7 +116,7 @@ impl Document {
             }
             out.push_str(&line.ending);
         }
-        out.into_bytes()
+        Ok(out.as_bytes().to_vec())
     }
 }
 
@@ -210,11 +223,12 @@ mod tests {
         let src = "# c\r\n\r\nexport X=1\r\n  Y = 's' \r\nZ=last";
         let (doc, a) = Document::parse(src.as_bytes()).unwrap();
         assert_eq!(a.iter().map(|a| a.line).collect::<Vec<_>>(), [3, 4, 5]);
-        let out = doc.rewrite(&[(4, "\"pass://V/T/Y\"".into())]);
+        let out = doc.rewrite(&[(4, "\"pass://V/T/Y\"".into())]).unwrap();
         assert_eq!(String::from_utf8(out).unwrap(), "# c\r\n\r\nexport X=1\r\n  Y = \"pass://V/T/Y\" \r\nZ=last");
-        let out = doc.rewrite(&[(5, "\"p\"".into())]);
+        let out = doc.rewrite(&[(5, "\"p\"".into())]).unwrap();
         assert_eq!(String::from_utf8(out).unwrap(), "# c\r\n\r\nexport X=1\r\n  Y = 's' \r\nZ=\"p\"");
-        assert_eq!(doc.rewrite(&[]), src.as_bytes());
+        assert_eq!(doc.rewrite(&[]).unwrap(), src.as_bytes());
+        assert_eq!(a[1].value.expose(), "s");
     }
 
     #[test]
@@ -223,5 +237,30 @@ mod tests {
         assert!(err.message.contains("line 3"), "{}", err.message);
         let err = Document::parse(&[0xff]).unwrap_err();
         assert!(err.message.contains("UTF-8"), "{}", err.message);
+    }
+
+    #[test]
+    fn crlf_values_exclude_the_carriage_return() {
+        let (_, a) = Document::parse(b"K=one\r\nK=\"two\"\r\nM=x\r\n").unwrap();
+        assert_eq!(a[0].status, RowStatus::Superseded);
+        assert_eq!(a[1].status, RowStatus::Importable);
+        assert_eq!(a[0].value.expose(), "one");
+        assert_eq!(a[1].value.expose(), "two");
+        assert_eq!(a[2].value.expose(), "x");
+    }
+
+    #[test]
+    fn rewrite_rejects_lines_without_a_value() {
+        let (doc, _) = Document::parse(b"# c\nA=1\n").unwrap();
+        for bad in [1, 3, 0] {
+            let err = doc.rewrite(&[(bad, "x".into())]).unwrap_err();
+            assert!(err.message.contains(&format!("line {bad}")), "{}", err.message);
+        }
+    }
+
+    #[test]
+    fn debug_is_redacted() {
+        let (doc, _) = Document::parse(b"A=canary-secret\n").unwrap();
+        assert!(!format!("{doc:?}").contains("canary"));
     }
 }
