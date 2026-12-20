@@ -34,7 +34,7 @@
 
 ## Execution status
 
-Executed subagent-driven on branch `feat/env-import`. Ticked steps are done and reviewed. Final whole-branch review: one Critical (`--type login` sent a note Proton refuses) and follow-ups fixed in 06d84b8..6755162, re-reviewed clean. Remaining: the owner's manual Touch ID run of MANUAL_TESTS D8 (D8.1–D8.12).
+Executed subagent-driven on branch `feat/env-import`. Ticked steps are done and reviewed. Final whole-branch review: one Critical (`--type login` sent a note Proton refuses) and follow-ups fixed in 06d84b8..6755162, re-reviewed clean. Owner ran MANUAL_TESTS D8 (D8.1–D8.12) with a signed local build on 2026-12-20: all passed. Rebased onto main (repo moved to the dviersel account) before shipping.
 
 | Task | Status | Commits |
 |---|---|---|
@@ -45,7 +45,7 @@ Executed subagent-driven on branch `feat/env-import`. Ticked steps are done and 
 | 5 Env document | done, reviewed (1 fix round) | d269b7c, 4dfce5d |
 | 6 Classification | done, reviewed | 34fae1b |
 | 7 Backup and rewrite | done, reviewed (2 fix rounds) | 1610aaf, 3cc53da, e994b97 |
-| 8 `env import` command | done, reviewed; manual Touch ID check (MANUAL_TESTS D8) pending, needs the owner | 4e30f29, a907286 |
+| 8 `env import` command | done, reviewed; manual Touch ID check (MANUAL_TESTS D8) passed | 4e30f29, a907286 |
 
 ### Changes from the plan (rulings during execution)
 - Task 1/2: the create prompt's `Fields (values hidden): …` line is capped at `MAX_LINE_CHARS` and, when not all names fit, ends with `… and N more` (spec INV-6 wording). The create audit record lists field names (`fields: A,B`), never values.
@@ -257,5 +257,5 @@ Flow in `command.rs`: terminal check (`std::io::stdin().is_terminal() && std::io
 - [x] **Step 2: Run** `cargo nextest run -p passgate-cli --features passgate-cli/insecure-dev,passgate-daemon/insecure-dev env_import` — FAIL.
 - [x] **Step 3: Implement** the command, `DialoguerSelector` (`dialoguer::MultiSelect` on stderr term, `items_checked`), preset selector, docs. Run `cargo deny check`.
 - [x] **Step 4: Run** the full local gate from Global Constraints — PASS; `cargo deny check` clean.
-- [ ] **Step 5: Manual check** on a throwaway file with a real terminal and Touch ID (`docs/MANUAL_TESTS.md` new step).
+- [x] **Step 5: Manual check** on a throwaway file with a real terminal and Touch ID (`docs/MANUAL_TESTS.md` new step).
 - [x] **Step 6: Commit** `✨ feat(cli): pgate env import`
