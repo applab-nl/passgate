@@ -98,13 +98,18 @@ impl Document {
     /// everything else is reproduced byte for byte.
     ///
     /// Fails, naming the line, if a replacement targets a line without a value.
-    pub fn rewrite(&self, replace: &[(usize, String)]) -> Result<Vec<u8>, Failure> {
+    ///
+    /// The output is built in one allocation of its final size, so no partial
+    /// copy of the secrets is left behind by a reallocation.
+    pub fn rewrite(&self, replace: &[(usize, String)]) -> Result<Zeroizing<Vec<u8>>, Failure> {
         for (n, _) in replace {
             if self.lines.get(n.wrapping_sub(1)).is_none_or(|l| l.value_span.is_none()) {
                 return Err(Failure::bad_request(format!("env file line {n}: no value to replace")));
             }
         }
-        let mut out = Zeroizing::new(String::new());
+        let capacity = self.lines.iter().map(|l| l.text.len() + l.ending.len()).sum::<usize>()
+            + replace.iter().map(|(_, new)| new.len()).sum::<usize>();
+        let mut out = Zeroizing::new(String::with_capacity(capacity));
         for (i, line) in self.lines.iter().enumerate() {
             match (&line.value_span, replace.iter().rfind(|(n, _)| *n == i + 1)) {
                 (Some(span), Some((_, new))) => {
@@ -116,7 +121,8 @@ impl Document {
             }
             out.push_str(&line.ending);
         }
-        Ok(out.as_bytes().to_vec())
+        // Moves the buffer out (no copy); the emptied String left behind holds nothing.
+        Ok(Zeroizing::new(std::mem::take(&mut *out).into_bytes()))
     }
 }
 
@@ -224,10 +230,10 @@ mod tests {
         let (doc, a) = Document::parse(src.as_bytes()).unwrap();
         assert_eq!(a.iter().map(|a| a.line).collect::<Vec<_>>(), [3, 4, 5]);
         let out = doc.rewrite(&[(4, "\"pass://V/T/Y\"".into())]).unwrap();
-        assert_eq!(String::from_utf8(out).unwrap(), "# c\r\n\r\nexport X=1\r\n  Y = \"pass://V/T/Y\" \r\nZ=last");
+        assert_eq!(out.as_slice(), b"# c\r\n\r\nexport X=1\r\n  Y = \"pass://V/T/Y\" \r\nZ=last");
         let out = doc.rewrite(&[(5, "\"p\"".into())]).unwrap();
-        assert_eq!(String::from_utf8(out).unwrap(), "# c\r\n\r\nexport X=1\r\n  Y = 's' \r\nZ=\"p\"");
-        assert_eq!(doc.rewrite(&[]).unwrap(), src.as_bytes());
+        assert_eq!(out.as_slice(), b"# c\r\n\r\nexport X=1\r\n  Y = 's' \r\nZ=\"p\"");
+        assert_eq!(doc.rewrite(&[]).unwrap().as_slice(), src.as_bytes());
         assert_eq!(a[1].value.expose(), "s");
     }
 

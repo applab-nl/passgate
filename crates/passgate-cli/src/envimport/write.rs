@@ -42,7 +42,7 @@ pub fn preflight(file: &Path) -> Result<Target, Failure> {
     }
     if in_git_work_tree(&dir)? && !git_ignores(&dir, &backup) {
         return Err(Failure::bad_request(format!(
-            "add \"{}\" (or \"*.pgate-backup\") to .gitignore",
+            "add \"{}\" (or \"*.pgate-backup\") to .gitignore, and if it is tracked, untrack it with git rm --cached",
             backup_name.to_string_lossy()
         )));
     }
@@ -272,6 +272,7 @@ mod tests {
         std::fs::remove_file(&backup).unwrap();
         let err = preflight(&f).unwrap_err();
         assert!(err.message.contains(".gitignore"), "{}", err.message);
+        assert!(err.message.contains("git rm --cached"), "{}", err.message);
     }
 
     #[test]
