@@ -86,7 +86,7 @@ fn in_git_work_tree(dir: &Path) -> Result<bool, Failure> {
 
 fn git_ignores(dir: &Path, path: &Path) -> bool {
     git(dir)
-        .args(["check-ignore", "--no-index", "-q"])
+        .args(["check-ignore", "-q"])
         .arg(path)
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -241,6 +241,37 @@ mod tests {
         std::fs::write(&p, b"keep").unwrap();
         assert!(write_new(&p, b"new").is_err());
         assert_eq!(std::fs::read(&p).unwrap(), b"keep");
+    }
+
+    #[test]
+    fn preflight_refuses_tracked_backup_even_if_ignored() {
+        if !git_available() {
+            eprintln!("git missing: skipping");
+            return;
+        }
+        let d = tempfile::tempdir().unwrap();
+        git_init(d.path());
+        std::fs::write(d.path().join(".gitignore"), "*.pgate-backup\n").unwrap();
+        let f = env_file(d.path());
+        let backup = d.path().join(".env.pgate-backup");
+        std::fs::write(&backup, b"old").unwrap();
+        let run = |args: &[&str]| {
+            let ok = Command::new("git")
+                .arg("-C")
+                .arg(d.path())
+                .args(["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"])
+                .args(args)
+                .output()
+                .unwrap()
+                .status
+                .success();
+            assert!(ok, "git {args:?}");
+        };
+        run(&["add", "-f", ".env.pgate-backup"]);
+        run(&["commit", "-q", "-m", "tracked backup"]);
+        std::fs::remove_file(&backup).unwrap();
+        let err = preflight(&f).unwrap_err();
+        assert!(err.message.contains(".gitignore"), "{}", err.message);
     }
 
     #[test]
