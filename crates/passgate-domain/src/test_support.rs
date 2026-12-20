@@ -53,7 +53,7 @@ pub fn arb_operation() -> impl Strategy<Value = Operation> {
         arb_targets().prop_map(|targets| Operation::Read { targets }),
         arb_targets().prop_map(|targets| Operation::Run { targets, command: "env".into() }),
         arb_targets().prop_map(|targets| Operation::Inject { targets, output: "out".into() }),
-        Just(Operation::Create { vault: "a".into(), kind: ItemKind::Login, title: "t".into() }),
+        Just(Operation::Create { vault: "a".into(), kind: ItemKind::Login, title: "t".into(), fields: vec![] }),
         arb_ref().prop_map(|r| Operation::Edit {
             target: r.without_field(),
             diff: MaskedDiff { changed_fields: BTreeSet::from(["password".to_owned()]) }

@@ -22,6 +22,8 @@ pub enum ItemKind {
     Login,
     /// Secure note.
     Note,
+    /// Custom item: free-form named fields (e.g. an imported `.env` file).
+    Custom,
 }
 
 impl ItemKind {
@@ -30,6 +32,7 @@ impl ItemKind {
         match self {
             Self::Login => "login",
             Self::Note => "note",
+            Self::Custom => "custom",
         }
     }
 }
@@ -94,6 +97,9 @@ pub enum Operation {
         kind: ItemKind,
         /// Title of the new item.
         title: String,
+        /// Names of the fields to create (custom items); values are never part
+        /// of a request description (INV-6, INV-9).
+        fields: Vec<String>,
     },
     /// Change fields of an item.
     Edit {
@@ -234,7 +240,7 @@ mod tests {
         assert_eq!(Operation::Read { targets: t.clone() }.kind(), OperationKind::Read);
         assert_eq!(Operation::Run { targets: t.clone(), command: "x".into() }.kind(), OperationKind::Read);
         assert_eq!(Operation::Inject { targets: t, output: "x".into() }.kind(), OperationKind::Read);
-        let create = Operation::Create { vault: "v".into(), kind: ItemKind::Login, title: "t".into() };
+        let create = Operation::Create { vault: "v".into(), kind: ItemKind::Login, title: "t".into(), fields: vec![] };
         assert_eq!(create.kind(), OperationKind::Write);
         assert_eq!(
             Operation::Edit { target: r("pass://a/b"), diff: MaskedDiff::default() }.kind(),
@@ -252,6 +258,7 @@ mod tests {
         }
         assert_eq!(ItemKind::Login.as_str(), "login");
         assert_eq!(ItemKind::Note.as_str(), "note");
+        assert_eq!(ItemKind::Custom.as_str(), "custom");
     }
 
     #[test]

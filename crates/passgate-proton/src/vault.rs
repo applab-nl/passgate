@@ -326,6 +326,7 @@ impl VaultPort for ProtonVault {
             ItemKind::Note if username.is_some() || url.is_some() || password.is_some() => {
                 return Err(VaultError::Invalid("a note takes no username, url or password".into()));
             }
+            ItemKind::Custom => return Err(VaultError::Invalid("custom items are not supported yet".into())),
             _ => {}
         }
         self.run(async |me, h| {
@@ -352,6 +353,7 @@ impl VaultPort for ProtonVault {
                     };
                     h.client.create_note(&share_id, payload, None).await
                 }
+                ItemKind::Custom => return Err(VaultError::Invalid("custom items are not supported yet".into())),
             };
             match created {
                 Ok(id) => Ok(id.value().to_owned()),

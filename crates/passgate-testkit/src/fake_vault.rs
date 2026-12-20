@@ -217,6 +217,7 @@ impl VaultPort for FakeVault {
         let kind = match item.kind {
             ItemKind::Login => "login",
             ItemKind::Note => "note",
+            ItemKind::Custom => "custom",
         };
         s.items.push(StoredItem { id: id.clone(), vault: item.vault, title: item.title, kind: kind.into(), fields });
         Ok(id)

@@ -69,7 +69,7 @@ pub fn describe_operation(op: &Operation) -> String {
             ),
         ],
         Operation::Delete { target } => vec![target.to_string()],
-        Operation::Create { vault, kind, title } => {
+        Operation::Create { vault, kind, title, .. } => {
             vec![format!("{} \"{}\" in \"{}\"", kind.as_str(), escape_for_display(title), escape_for_display(vault))]
         }
         Operation::ListItems { vault: Some(v) } => vec![format!("vault \"{}\"", escape_for_display(v))],

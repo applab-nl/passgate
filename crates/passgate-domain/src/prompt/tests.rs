@@ -31,7 +31,7 @@ fn every_operation_has_a_title() {
         Operation::ListItems { vault: None },
         Operation::Run { targets: BTreeSet::from([r("pass://a/b/c")]), command: "npm".into() },
         Operation::Inject { targets: BTreeSet::from([r("pass://a/b/c")]), output: ".env".into() },
-        Operation::Create { vault: "Work".into(), kind: ItemKind::Login, title: "New".into() },
+        Operation::Create { vault: "Work".into(), kind: ItemKind::Login, title: "New".into(), fields: vec![] },
         Operation::Edit { target: r("pass://a/b"), diff: MaskedDiff::default() },
         Operation::Delete { target: r("pass://a/b") },
         Operation::Login,
@@ -142,7 +142,8 @@ fn many_items_are_summarised() {
 
 #[test]
 fn vault_and_title_are_escaped() {
-    let op = Operation::Create { vault: "W\u{202E}x".into(), kind: ItemKind::Login, title: "a\nb".into() };
+    let op =
+        Operation::Create { vault: "W\u{202E}x".into(), kind: ItemKind::Login, title: "a\nb".into(), fields: vec![] };
     let p = prompt_for(&request(1, identity(1), op)).render();
     assert!(!p.contains('\u{202E}'));
     assert_eq!(p.lines().count(), 3);
@@ -250,4 +251,27 @@ fn long_signing_identity_keeps_team_and_pid() {
     who.code_signature = CodeSignature::Signed { team_id: "ABCDE12345".into(), signing_id: "s".repeat(300) };
     let p = prompt_for(&request(1, who, Operation::ListVaults));
     assert!(p.body_lines[0].ends_with("(ABCDE12345) · pid 8"), "{}", p.body_lines[0]);
+}
+
+#[test]
+fn inv6_create_prompt_lists_field_names() {
+    let op = Operation::Create {
+        vault: "Local secrets".into(),
+        kind: ItemKind::Custom,
+        title: "cvmeister .env.local".into(),
+        fields: vec!["ANTHROPIC_API_KEY".into(), "STRIPE_WEBHOOK_SECRET".into()],
+    };
+    let p = prompt_for(&request(1, identity(1), op));
+    assert_eq!(p.title, "Create custom item \"cvmeister .env.local\" (Local secrets)");
+    assert!(p.body_lines.contains(&"Fields (values hidden): ANTHROPIC_API_KEY, STRIPE_WEBHOOK_SECRET".to_owned()));
+    insta::assert_snapshot!(p.render());
+}
+
+#[test]
+fn inv6_create_prompt_field_list_is_bounded() {
+    let fields: Vec<String> = (0..200).map(|i| format!("{i:03}{}", "F".repeat(37))).collect();
+    let op = Operation::Create { vault: "V".into(), kind: ItemKind::Custom, title: "t".into(), fields };
+    let p = prompt_for(&request(1, identity(1), op)).render();
+    assert!(p.chars().count() <= MAX_PROMPT_CHARS);
+    assert!(p.lines().any(|l| l.starts_with("Fields (values hidden): ") && l.ends_with('…')));
 }

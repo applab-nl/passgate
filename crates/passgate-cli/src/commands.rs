@@ -188,6 +188,7 @@ pub async fn run(cli: Cli) -> Result<(), Failure> {
             let (password, note) = match kind {
                 ItemKind::Login => (secret, None),
                 ItemKind::Note => (None, secret),
+                ItemKind::Custom => (None, None),
             };
             let item = NewItem { vault, kind, title, username, url, password, note };
             match call(&socket, Request::Create(item)).await? {

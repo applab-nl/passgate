@@ -108,7 +108,9 @@ fn operation_for(req: &Request) -> Result<Operation, Response> {
                 ResolvePurpose::Inject { output } => Operation::Inject { targets, output: output.clone() },
             }
         }
-        Request::Create(n) => Operation::Create { vault: n.vault.clone(), kind: n.kind, title: n.title.clone() },
+        Request::Create(n) => {
+            Operation::Create { vault: n.vault.clone(), kind: n.kind, title: n.title.clone(), fields: vec![] }
+        }
         Request::Edit { reference, changes } => {
             if changes.is_empty() {
                 return Err(err(ErrorCode::BadRequest, "nothing to change"));

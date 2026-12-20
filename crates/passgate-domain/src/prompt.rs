@@ -143,7 +143,7 @@ fn title_for(op: &Operation) -> String {
             secrets(targets.len()),
             truncate_chars_middle(&escape_name(output), PATH_MAX)
         ),
-        Operation::Create { vault, kind, title } => {
+        Operation::Create { vault, kind, title, .. } => {
             format!("Create {} item \"{}\" ({})", kind.as_str(), name(title), name(vault))
         }
         Operation::Edit { target, .. } => format!("Edit {}", item_ref(target)),
@@ -255,6 +255,10 @@ pub fn prompt_for(req: &AccessRequest) -> ApprovalPrompt {
             let names: Vec<_> = diff.changed_fields.iter().map(|f| name(f)).collect();
             let names = if names.is_empty() { "none".to_owned() } else { names.join(", ") };
             body.push(line(&format!("Fields changed (values hidden): {names}")));
+        }
+        Operation::Create { fields, .. } if !fields.is_empty() => {
+            let names: Vec<_> = fields.iter().map(|f| name(f)).collect();
+            body.push(line(&format!("Fields (values hidden): {}", names.join(", "))));
         }
         _ => {}
     }
