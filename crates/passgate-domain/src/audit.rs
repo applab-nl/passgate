@@ -69,8 +69,14 @@ pub fn describe_operation(op: &Operation) -> String {
             ),
         ],
         Operation::Delete { target } => vec![target.to_string()],
-        Operation::Create { vault, kind, title, .. } => {
-            vec![format!("{} \"{}\" in \"{}\"", kind.as_str(), escape_for_display(title), escape_for_display(vault))]
+        Operation::Create { vault, kind, title, fields } => {
+            let mut scope =
+                format!("{} \"{}\" in \"{}\"", kind.as_str(), escape_for_display(title), escape_for_display(vault));
+            if !fields.is_empty() {
+                let names: Vec<_> = fields.iter().map(|f| escape_for_display(f)).collect();
+                scope = format!("{scope} fields: {}", names.join(","));
+            }
+            vec![scope]
         }
         Operation::ListItems { vault: Some(v) } => vec![format!("vault \"{}\"", escape_for_display(v))],
         Operation::ChangePolicy { change } => vec![format!("{change:?}")],
@@ -95,5 +101,25 @@ impl AuditEvent {
             operation: Some(describe_operation(&req.operation)),
             outcome,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::operation::ItemKind;
+
+    #[test]
+    fn inv9_create_audit_records_field_names() {
+        let op = Operation::Create {
+            vault: "V".into(),
+            kind: ItemKind::Custom,
+            title: "env".into(),
+            fields: vec!["API_KEY".into(), "DB_URL".into()],
+        };
+        let d = describe_operation(&op);
+        assert!(d.contains("fields: API_KEY,DB_URL"), "{d}");
+        let bare = Operation::Create { vault: "V".into(), kind: ItemKind::Login, title: "t".into(), fields: vec![] };
+        assert!(!describe_operation(&bare).contains("fields"));
     }
 }

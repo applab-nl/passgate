@@ -71,6 +71,7 @@ async fn inv9_no_secret_in_logs() {
             url: None,
             password: Some(SecretValue::new(CANARIES[0].into())),
             note: None,
+            fields: vec![FieldChange { field: "API_KEY".into(), value: SecretValue::new(CANARIES[2].into()) }],
         }))
         .await,
     );

@@ -66,6 +66,25 @@ fn line(s: &str) -> String {
     truncate_chars(s, MAX_LINE_CHARS)
 }
 
+/// `prefix` plus as many of `names` as fit in one line. When some do not fit
+/// the line ends with `… and N more` (N = names not shown), so a long list is
+/// never cut off silently.
+fn field_list_line(prefix: &str, names: &[String]) -> String {
+    let full = format!("{prefix}{}", names.join(", "));
+    if full.chars().count() <= MAX_LINE_CHARS {
+        return full;
+    }
+    for shown in (0..names.len()).rev() {
+        let list = names[..shown].join(", ");
+        let sep = if list.is_empty() { "" } else { " " };
+        let candidate = format!("{prefix}{list}{sep}… and {} more", names.len() - shown);
+        if candidate.chars().count() <= MAX_LINE_CHARS {
+            return candidate;
+        }
+    }
+    line(&format!("{prefix}… and {} more", names.len()))
+}
+
 /// Per-field budgets (characters, after escaping). They are chosen so that
 /// no line built from them exceeds [`MAX_LINE_CHARS`], so the trailing parts
 /// of a line (signer, `UNSIGNED`, pid, command) are never cut off by the
@@ -258,7 +277,7 @@ pub fn prompt_for(req: &AccessRequest) -> ApprovalPrompt {
         }
         Operation::Create { fields, .. } if !fields.is_empty() => {
             let names: Vec<_> = fields.iter().map(|f| name(f)).collect();
-            body.push(line(&format!("Fields (values hidden): {}", names.join(", "))));
+            body.push(field_list_line("Fields (values hidden): ", &names));
         }
         _ => {}
     }

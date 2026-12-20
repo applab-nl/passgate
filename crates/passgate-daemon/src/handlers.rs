@@ -6,13 +6,15 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use passgate_backend_api::{IdentifyError, Item, VaultError};
+use passgate_domain::naming::{MAX_NEW_ITEM_FIELDS, new_field_problem};
 use passgate_domain::refs::ItemRef;
 use passgate_domain::{
     AccessRequest, AuditEvent, AuditOutcome, DenyReason, MaskedDiff, Operation, Policy, PolicyChange, ProcessIdentity,
     prompt_for,
 };
 use passgate_proto::{
-    ErrorCode, FieldValue, PolicyInfo, Request, ResolvePurpose, ResolvedValue, Response, SecretValue, StatusInfo,
+    ErrorCode, FieldValue, NewItem, PolicyInfo, Request, ResolvePurpose, ResolvedValue, Response, SecretValue,
+    StatusInfo,
 };
 use tracing::warn;
 
@@ -72,6 +74,26 @@ fn field_of(item: &Item, r: &ItemRef) -> Result<SecretValue, Response> {
         .ok_or_else(|| err(ErrorCode::NotFound, format!("field \"{name}\" not found in \"{}\"", r.item())))
 }
 
+/// Field names of a create request, refused (fail closed, before any prompt)
+/// when there are too many, a name is unusable, or names repeat ignoring case.
+fn validated_field_names(n: &NewItem) -> Result<Vec<String>, Response> {
+    if n.fields.len() > MAX_NEW_ITEM_FIELDS {
+        return Err(err(ErrorCode::BadRequest, format!("too many fields (at most {MAX_NEW_ITEM_FIELDS})")));
+    }
+    let mut seen = BTreeSet::new();
+    let mut names = Vec::with_capacity(n.fields.len());
+    for (i, f) in n.fields.iter().enumerate() {
+        if let Some(problem) = new_field_problem(n.kind, &f.field) {
+            return Err(err(ErrorCode::BadRequest, format!("field #{}: {problem}", i + 1)));
+        }
+        if !seen.insert(f.field.to_ascii_lowercase()) {
+            return Err(err(ErrorCode::BadRequest, format!("field #{}: duplicate field name", i + 1)));
+        }
+        names.push(f.field.clone());
+    }
+    Ok(names)
+}
+
 /// Maps a wire request to the domain operation.
 fn operation_for(req: &Request) -> Result<Operation, Response> {
     Ok(match req {
@@ -109,7 +131,8 @@ fn operation_for(req: &Request) -> Result<Operation, Response> {
             }
         }
         Request::Create(n) => {
-            Operation::Create { vault: n.vault.clone(), kind: n.kind, title: n.title.clone(), fields: vec![] }
+            let fields = validated_field_names(n)?;
+            Operation::Create { vault: n.vault.clone(), kind: n.kind, title: n.title.clone(), fields }
         }
         Request::Edit { reference, changes } => {
             if changes.is_empty() {

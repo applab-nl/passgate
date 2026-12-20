@@ -273,5 +273,8 @@ fn inv6_create_prompt_field_list_is_bounded() {
     let op = Operation::Create { vault: "V".into(), kind: ItemKind::Custom, title: "t".into(), fields };
     let p = prompt_for(&request(1, identity(1), op)).render();
     assert!(p.chars().count() <= MAX_PROMPT_CHARS);
-    assert!(p.lines().any(|l| l.starts_with("Fields (values hidden): ") && l.ends_with('…')));
+    let fields_line = p.lines().find(|l| l.starts_with("Fields (values hidden): ")).expect("fields line");
+    assert!(fields_line.chars().count() <= MAX_LINE_CHARS);
+    let shown = fields_line.matches(", ").count() + 1;
+    assert!(fields_line.ends_with(&format!("… and {} more", 200 - shown)), "{fields_line}");
 }

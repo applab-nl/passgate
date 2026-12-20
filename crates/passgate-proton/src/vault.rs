@@ -320,7 +320,11 @@ impl VaultPort for ProtonVault {
     /// `create_login` (title, username, password, url) or `create_note`.
     async fn create(&self, item: NewItemSpec) -> Result<String, VaultError> {
         self.check_unlocked()?;
-        let NewItemSpec { vault, kind, title, username, url, password, note } = item;
+        let NewItemSpec { vault, kind, title, username, url, password, note, fields } = item;
+        if !fields.is_empty() {
+            // Replaced by real field support in the next change; never drop values silently.
+            return Err(VaultError::Invalid("extra fields are not supported yet".into()));
+        }
         match kind {
             ItemKind::Login if note.is_some() => return Err(VaultError::Invalid("a login item takes no note".into())),
             ItemKind::Note if username.is_some() || url.is_some() || password.is_some() => {

@@ -190,7 +190,7 @@ pub async fn run(cli: Cli) -> Result<(), Failure> {
                 ItemKind::Note => (None, secret),
                 ItemKind::Custom => (None, None),
             };
-            let item = NewItem { vault, kind, title, username, url, password, note };
+            let item = NewItem { vault, kind, title, username, url, password, note, fields: vec![] };
             match call(&socket, Request::Create(item)).await? {
                 Response::Created { id } => {
                     if j {
