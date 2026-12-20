@@ -8,6 +8,7 @@
 mod client;
 mod commands;
 mod envfile;
+mod envimport;
 mod exit;
 
 use std::path::PathBuf;
