@@ -1,0 +1,8 @@
+---
+source: crates/passgate-domain/src/prompt/tests.rs
+expression: p.render()
+---
+Create custom item "cvmeister .env.local" (Local secrets)
+Fields (values hidden): ANTHROPIC_API_KEY, STRIPE_WEBHOOK_SECRET
+⌨ bash · Apple · com.apple.bash · pid 1
+↳ claude ← zsh ← Terminal

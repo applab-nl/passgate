@@ -61,6 +61,10 @@ pub struct NewItem {
     pub password: Option<SecretValue>,
     /// Note text (secret).
     pub note: Option<SecretValue>,
+    /// Extra hidden fields to create the item with (names are shown at
+    /// approval, values never). Absent in protocol v2 requests.
+    #[serde(default)]
+    pub fields: Vec<FieldChange>,
 }
 
 /// One field change for `item edit`.

@@ -147,7 +147,7 @@ impl ItemRef {
     }
 }
 
-fn validate_segment(s: &str) -> Result<(), RefError> {
+pub(crate) fn validate_segment(s: &str) -> Result<(), RefError> {
     if s.is_empty() {
         return Err(RefError::EmptySegment);
     }

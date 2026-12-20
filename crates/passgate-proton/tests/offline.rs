@@ -17,6 +17,7 @@ fn new_item(kind: ItemKind) -> NewItem {
         url: None,
         password: None,
         note: Some(SecretValue::new("n".into())),
+        fields: vec![],
     }
 }
 

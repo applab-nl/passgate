@@ -14,7 +14,7 @@ use serde_json::json;
 use zeroize::Zeroizing;
 
 use crate::exit::Failure;
-use crate::{AuditCmd, Cli, Command, ItemCmd, PolicyCmd, VaultCmd, client, envfile};
+use crate::{AuditCmd, Cli, Command, EnvCmd, ItemCmd, PolicyCmd, VaultCmd, client, envfile, envimport};
 
 /// `--type` values.
 #[derive(Clone, Copy, clap::ValueEnum)]
@@ -23,6 +23,18 @@ pub enum KindArg {
     Login,
     /// Secure note.
     Note,
+    /// Custom item (secret text only, no login fields).
+    Custom,
+}
+
+impl From<KindArg> for ItemKind {
+    fn from(k: KindArg) -> Self {
+        match k {
+            KindArg::Login => ItemKind::Login,
+            KindArg::Note => ItemKind::Note,
+            KindArg::Custom => ItemKind::Custom,
+        }
+    }
 }
 
 fn parse_ref(s: &str, need_field: bool) -> Result<ItemRef, Failure> {
@@ -30,7 +42,7 @@ fn parse_ref(s: &str, need_field: bool) -> Result<ItemRef, Failure> {
     r.map_err(|e| Failure::bad_request(format!("invalid reference: {e}")))
 }
 
-async fn call(socket: &Path, req: Request) -> Result<Response, Failure> {
+pub(crate) async fn call(socket: &Path, req: Request) -> Result<Response, Failure> {
     match client::call(socket, req).await? {
         Response::Error { code, message } => Err(Failure::from_response(code, message)),
         r => Ok(r),
@@ -180,16 +192,13 @@ pub async fn run(cli: Cli) -> Result<(), Failure> {
             return inject(&socket, input.as_deref(), output.as_deref(), force).await;
         }
         Command::Item(ItemCmd::Create { vault, kind, title, username, url, password_stdin }) => {
-            let kind = match kind {
-                KindArg::Login => ItemKind::Login,
-                KindArg::Note => ItemKind::Note,
-            };
+            let kind = ItemKind::from(kind);
             let secret = if password_stdin { Some(read_stdin_line()?) } else { None };
             let (password, note) = match kind {
                 ItemKind::Login => (secret, None),
-                ItemKind::Note => (None, secret),
+                ItemKind::Note | ItemKind::Custom => (None, secret),
             };
-            let item = NewItem { vault, kind, title, username, url, password, note };
+            let item = NewItem { vault, kind, title, username, url, password, note, fields: vec![] };
             match call(&socket, Request::Create(item)).await? {
                 Response::Created { id } => {
                     if j {
@@ -256,6 +265,9 @@ pub async fn run(cli: Cli) -> Result<(), Failure> {
                 Response::Policy(p) => print_policy(j, &p),
                 r => return Err(Failure::unexpected(&r)),
             }
+        }
+        Command::Env(EnvCmd::Import { file, vault, title, kind }) => {
+            return envimport::command::run(&socket, &file, vault, title, kind.into()).await;
         }
         Command::Completions { .. } => unreachable!("handled in main before connecting"),
         Command::Audit(AuditCmd::Tail { n }) => match call(&socket, Request::AuditTail { n }).await? {

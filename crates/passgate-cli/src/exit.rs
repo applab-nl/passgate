@@ -51,6 +51,11 @@ impl Failure {
         Self::new(NOT_GENUINE, format!("refusing to talk to the daemon: {}", m.into()))
     }
 
+    /// Usage error: the command cannot run like this.
+    pub fn usage(m: impl Into<String>) -> Self {
+        Self::new(USAGE, m)
+    }
+
     /// Invalid input.
     pub fn bad_request(m: impl Into<String>) -> Self {
         Self::new(BAD_REQUEST, m)

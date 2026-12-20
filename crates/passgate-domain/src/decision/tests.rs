@@ -82,7 +82,7 @@ fn inv4_whole_item_grant_covers_its_fields_only() {
 fn inv4_grants_for_writes_never_created() {
     let policy = Policy::default();
     let ops = [
-        Operation::Create { vault: "Test".into(), kind: ItemKind::Login, title: "x".into() },
+        Operation::Create { vault: "Test".into(), kind: ItemKind::Login, title: "x".into(), fields: vec![] },
         Operation::Edit { target: r("pass://Test/Github"), diff: MaskedDiff::default() },
         Operation::Delete { target: r("pass://Test/Github") },
         Operation::Login,

@@ -410,6 +410,7 @@ async fn writes_create_edit_delete_after_fresh_approval() {
         url: None,
         password: Some(SecretValue::new("pw".into())),
         note: None,
+        fields: vec![],
     };
     assert!(matches!(h.call(Request::Create(new)).await, Response::Created { .. }));
     h.user(UserAction::Approve);
@@ -474,4 +475,91 @@ async fn logout_wipes_and_login_relays_url() {
     assert!(h.state_dir().join("fake/local.key.wrapped").exists(), "new key enrolled");
     let Response::Policy(p) = h.call(Request::PolicyShow).await else { panic!() };
     assert_eq!(p.grant_ttl_secs, 60, "default policy written at login");
+}
+
+fn custom_item(fields: &[(&str, &str)]) -> NewItem {
+    NewItem {
+        vault: "Work".into(),
+        kind: ItemKind::Custom,
+        title: "env".into(),
+        username: None,
+        url: None,
+        password: None,
+        note: None,
+        fields: fields
+            .iter()
+            .map(|(k, v)| FieldChange { field: (*k).into(), value: SecretValue::new((*v).into()) })
+            .collect(),
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn inv6_create_with_fields_prompt_shows_names_not_values() {
+    let h = Harness::start().await;
+    h.user(UserAction::Approve);
+    let r = h.call(Request::Create(custom_item(&[("API_KEY", "canary-field-value-1")]))).await;
+    assert!(matches!(r, Response::Created { .. }), "{r:?}");
+    let prompts = h.backend.prompts();
+    let last = prompts.last().expect("a prompt");
+    assert!(last.contains("API_KEY"), "{last}");
+    assert!(!last.contains("canary-field-value-1"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn inv4_create_with_fields_needs_fresh_approval_and_allow_writes() {
+    let h = Harness::start().await;
+    // A live read grant must not let a create through unprompted.
+    h.user(UserAction::Approve);
+    h.call(get("pass://Test/Github/password")).await;
+    let before = h.prompts();
+    h.user(UserAction::Approve);
+    let r = h.call(Request::Create(custom_item(&[("API_KEY", "v")]))).await;
+    assert!(matches!(r, Response::Created { .. }), "{r:?}");
+    assert_eq!(h.prompts(), before + 1, "create prompts despite the read grant");
+    h.user(UserAction::Approve);
+    let r = h.call(Request::PolicySet(PolicyChange::AllowWrites(false))).await;
+    assert!(matches!(r, Response::Policy(_)), "{r:?}");
+    let before = h.prompts();
+    let r = h.call(Request::Create(custom_item(&[("API_KEY", "v")]))).await;
+    assert!(is_denied(&r), "{r:?}");
+    assert_eq!(h.prompts(), before);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn create_with_invalid_field_name_is_refused_before_prompt() {
+    let h = Harness::start().await;
+    for fields in [&[("a/b", "v")][..], &[("KEY", "1"), ("key", "2")][..], &[("password", "v")][..]] {
+        h.user(UserAction::Approve);
+        let item = NewItem { kind: ItemKind::Login, ..custom_item(fields) };
+        let r = h.call(Request::Create(item)).await;
+        assert!(matches!(r, Response::Error { code: ErrorCode::BadRequest, .. }), "{r:?}");
+    }
+    assert_eq!(h.prompts(), 0);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn create_with_too_many_fields_is_refused_before_prompt() {
+    let h = Harness::start().await;
+    h.user(UserAction::Approve);
+    let names: Vec<String> = (0..201).map(|i| format!("F{i}")).collect();
+    let pairs: Vec<(&str, &str)> = names.iter().map(|n| (n.as_str(), "v")).collect();
+    let r = h.call(Request::Create(custom_item(&pairs))).await;
+    assert!(matches!(r, Response::Error { code: ErrorCode::BadRequest, .. }), "{r:?}");
+    assert_eq!(h.prompts(), 0);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn create_with_fields_the_kind_cannot_hold_is_refused_before_prompt() {
+    let h = Harness::start().await;
+    let login_with_note =
+        NewItem { kind: ItemKind::Login, note: Some(SecretValue::new("n".into())), ..custom_item(&[]) };
+    let custom_with_username = NewItem { username: Some("u".into()), ..custom_item(&[]) };
+    let note_with_url = NewItem { kind: ItemKind::Note, url: Some("https://x".into()), ..custom_item(&[]) };
+    let custom_with_password = NewItem { password: Some(SecretValue::new("p".into())), ..custom_item(&[]) };
+    for item in [login_with_note, custom_with_username, note_with_url, custom_with_password] {
+        h.user(UserAction::Approve);
+        let r = h.call(Request::Create(item)).await;
+        assert!(matches!(r, Response::Error { code: ErrorCode::BadRequest, .. }), "{r:?}");
+    }
+    assert_eq!(h.prompts(), 0);
 }

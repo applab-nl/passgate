@@ -196,8 +196,22 @@ impl VaultPort for FakeVault {
 
     async fn create(&self, item: NewItemSpec) -> Result<String, VaultError> {
         let mut s = self.unlocked().await?;
+        if item.kind == ItemKind::Login && item.note.is_some() {
+            return Err(VaultError::Invalid("a login item takes no note".into()));
+        }
+        if matches!(item.kind, ItemKind::Note | ItemKind::Custom)
+            && (item.username.is_some() || item.url.is_some() || item.password.is_some())
+        {
+            return Err(VaultError::Invalid("a note or custom item takes no username, url or password".into()));
+        }
         if !s.vaults.contains(&item.vault) {
             return Err(VaultError::NotFound(format!("vault \"{}\"", item.vault)));
+        }
+        if s.items.iter().any(|i| i.vault == item.vault && i.title == item.title) {
+            return Err(VaultError::Invalid(format!(
+                "an item titled \"{}\" already exists in \"{}\"",
+                item.title, item.vault
+            )));
         }
         let id = format!("item-new-{}", s.next_id);
         s.next_id += 1;
@@ -214,9 +228,13 @@ impl VaultPort for FakeVault {
         if let Some(n) = &item.note {
             fields.push(("note".to_owned(), true, n.expose().to_owned()));
         }
+        for f in &item.fields {
+            fields.push((f.field.clone(), true, f.value.expose().to_owned()));
+        }
         let kind = match item.kind {
             ItemKind::Login => "login",
             ItemKind::Note => "note",
+            ItemKind::Custom => "custom",
         };
         s.items.push(StoredItem { id: id.clone(), vault: item.vault, title: item.title, kind: kind.into(), fields });
         Ok(id)

@@ -7,6 +7,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use parking_lot::RwLock;
 use pass::auth::{Authenticator, ClientConfig, TokioContext, TokioExecutor, TokioOs, TokioRuntime};
+use pass::custom::{CustomFieldContentPayload, CustomFieldPayload, CustomItemCreatePayload};
 use pass::domain::{ExtraFieldKind, Item as UpstreamItem, LocalKeyProvider, Vault, update_field_with_kind};
 use pass::login::LoginItemCreatePayload;
 use pass::note::NoteItemCreatePayload;
@@ -320,17 +321,25 @@ impl VaultPort for ProtonVault {
     /// `create_login` (title, username, password, url) or `create_note`.
     async fn create(&self, item: NewItemSpec) -> Result<String, VaultError> {
         self.check_unlocked()?;
-        let NewItemSpec { vault, kind, title, username, url, password, note } = item;
+        let NewItemSpec { vault, kind, title, username, url, password, note, fields } = item;
         match kind {
             ItemKind::Login if note.is_some() => return Err(VaultError::Invalid("a login item takes no note".into())),
-            ItemKind::Note if username.is_some() || url.is_some() || password.is_some() => {
-                return Err(VaultError::Invalid("a note takes no username, url or password".into()));
+            ItemKind::Note | ItemKind::Custom if username.is_some() || url.is_some() || password.is_some() => {
+                return Err(VaultError::Invalid("a note or custom item takes no username, url or password".into()));
             }
             _ => {}
         }
         self.run(async |me, h| {
             let vaults = me.vaults(h).await?;
-            let share_id = select_vault(&vaults, &vault)?.share_id.clone();
+            let target = select_vault(&vaults, &vault)?;
+            let share_id = target.share_id.clone();
+            if me.items(h, target).await?.iter().any(|i| is_active(i) && i.content.title == title) {
+                return Err(VaultError::Invalid(format!(
+                    "an item titled \"{title}\" already exists in \"{}\"",
+                    target.content.name
+                )));
+            }
+            let extra_fields = hidden_extra_fields(&fields);
             let created = match kind {
                 ItemKind::Login => {
                     let payload = LoginItemCreatePayload {
@@ -340,7 +349,7 @@ impl VaultPort for ProtonVault {
                         password: password.as_ref().map(|p| p.expose().to_owned()),
                         urls: url.into_iter().collect(),
                         totp_uri: None,
-                        extra_fields: Vec::new(),
+                        extra_fields,
                     };
                     h.client.create_login(&share_id, payload, None).await
                 }
@@ -348,9 +357,18 @@ impl VaultPort for ProtonVault {
                     let payload = NoteItemCreatePayload {
                         title,
                         note: note.as_ref().map(|n| n.expose().to_owned()),
-                        extra_fields: Vec::new(),
+                        extra_fields,
                     };
                     h.client.create_note(&share_id, payload, None).await
+                }
+                ItemKind::Custom => {
+                    let payload = CustomItemCreatePayload {
+                        title,
+                        note: note.as_ref().map(|n| n.expose().to_owned()),
+                        sections: Vec::new(),
+                        extra_fields,
+                    };
+                    h.client.create_custom(&share_id, payload, None).await
                 }
             };
             match created {
@@ -402,5 +420,35 @@ impl VaultPort for ProtonVault {
     /// material); they are rebuilt on the next unlocked call.
     async fn on_lock(&self) {
         *self.cache.lock().await = None;
+    }
+}
+
+/// Hidden custom-field payloads for the given fields, in order.
+fn hidden_extra_fields(fields: &[FieldChange]) -> Vec<CustomFieldPayload> {
+    fields
+        .iter()
+        .map(|f| CustomFieldPayload {
+            field_name: f.field.clone(),
+            content: CustomFieldContentPayload::Hidden(f.value.expose().to_owned()),
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hidden_extra_fields_keep_names_and_order() {
+        let fields = vec![
+            FieldChange { field: "B".into(), value: passgate_proto::SecretValue::new("dummy-b".into()) },
+            FieldChange { field: "A".into(), value: passgate_proto::SecretValue::new("dummy-a".into()) },
+        ];
+        let out = hidden_extra_fields(&fields);
+        assert_eq!(out.len(), 2);
+        assert_eq!(out[0].field_name, "B");
+        assert_eq!(out[1].field_name, "A");
+        assert!(matches!(&out[0].content, CustomFieldContentPayload::Hidden(v) if v == "dummy-b"));
+        assert!(matches!(&out[1].content, CustomFieldContentPayload::Hidden(v) if v == "dummy-a"));
     }
 }

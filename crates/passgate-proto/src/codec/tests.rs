@@ -33,6 +33,7 @@ fn all_client_msgs() -> Vec<ClientMsg> {
             url: None,
             password: Some(SecretValue::new("pw".into())),
             note: None,
+            fields: vec![],
         })),
         ClientMsg::Request(Request::Edit {
             reference: r("pass://V/I"),
@@ -99,6 +100,48 @@ fn round_trips_every_message() {
     for m in all_daemon_msgs() {
         assert_eq!(decode::<DaemonMsg>(&encode(&m).unwrap()).unwrap(), m);
     }
+}
+
+fn new_item_with(fields: Vec<FieldChange>) -> NewItem {
+    NewItem {
+        vault: "V".into(),
+        kind: ItemKind::Custom,
+        title: "T".into(),
+        username: None,
+        url: None,
+        password: None,
+        note: None,
+        fields,
+    }
+}
+
+#[test]
+fn create_with_fields_round_trips() {
+    let fields = vec![
+        FieldChange { field: "API_KEY".into(), value: SecretValue::new("a".into()) },
+        FieldChange { field: "DB_URL".into(), value: SecretValue::new("b".into()) },
+    ];
+    let m = ClientMsg::Request(Request::Create(new_item_with(fields)));
+    assert_eq!(decode::<ClientMsg>(&encode(&m).unwrap()).unwrap(), m);
+}
+
+#[test]
+fn v2_shaped_new_item_without_fields_decodes_to_empty() {
+    use ciborium::Value;
+    let t = |s: &str| Value::Text(s.into());
+    let item = Value::Map(vec![
+        (t("vault"), t("V")),
+        (t("kind"), t("Login")),
+        (t("title"), t("T")),
+        (t("username"), Value::Null),
+        (t("url"), Value::Null),
+        (t("password"), Value::Null),
+        (t("note"), Value::Null),
+    ]);
+    let msg = Value::Map(vec![(t("Request"), Value::Map(vec![(t("Create"), item)]))]);
+    let payload = cbor(&Value::Map(vec![(t("v"), Value::Integer(PROTOCOL_VERSION.into())), (t("msg"), msg)]));
+    let ClientMsg::Request(Request::Create(n)) = decode::<ClientMsg>(&payload).unwrap() else { panic!() };
+    assert!(n.fields.is_empty());
 }
 
 fn cbor(v: &ciborium::Value) -> Vec<u8> {
