@@ -44,8 +44,8 @@ Executed subagent-driven on branch `feat/env-import`. Ticked steps are done and 
 | 4 `item create --type custom` | done, reviewed | 225c2dc, f38eb94 |
 | 5 Env document | done, reviewed (1 fix round) | d269b7c, 4dfce5d |
 | 6 Classification | done, reviewed | 34fae1b |
-| 7 Backup and rewrite | done, in review | 1610aaf |
-| 8 `env import` command | pending | |
+| 7 Backup and rewrite | done, reviewed (1 fix round) | 1610aaf, 3cc53da |
+| 8 `env import` command | in progress | |
 
 ### Changes from the plan (rulings during execution)
 - Task 1/2: the create prompt's `Fields (values hidden): …` line is capped at `MAX_LINE_CHARS` and, when not all names fit, ends with `… and N more` (spec INV-6 wording). The create audit record lists field names (`fields: A,B`), never values.
@@ -54,8 +54,10 @@ Executed subagent-driven on branch `feat/env-import`. Ticked steps are done and 
 - Task 4: the rule "a note or custom item takes no username, url or password" lives only in the backends; the testkit fake vault mirrors Proton (also for Note). No CLI duplicate.
 - Task 5: `Document`/`Line` have no derived `Debug` (hand-written, redacted: line count only); raw line text is `Zeroizing<String>`. `rewrite` returns `Result` and refuses a replacement for a line without a value (out of range, 0, comment), checked before building output, so plaintext can never be left behind silently. CRLF value tests added.
 - Task 6: `blocked` precedence: status Ambiguous → `"ambiguous value"`, else `new_field_problem`; Reference/Empty/Superseded → `"not importable"`; blocked rows are never preselected. Boolean shape also accepts yes/no/on/off.
-- Task 7 (dispatched with): `commit` takes `&[u8]` (caller owns `Zeroizing` buffers); temp file in the same directory with a unique suffix, mode 0600, removed on failure; if the rename fails the backup is kept and the original untouched; `git` missing = outside a work tree.
-- Task 8 (to carry): `rewrite` returns `Zeroizing<Vec<u8>>`, file bytes are read into `Zeroizing<Vec<u8>>`, the output `String` uses `with_capacity`. The manual Touch ID test must exercise the real Proton `create_custom` and duplicate-title paths (they have no automated test).
+- Task 7: `commit` takes `&[u8]` (caller owns `Zeroizing` buffers); temp file `.pgate-tmp-<pid>-<nanos>` in the same directory, `create_new`, mode 0600; partial backup/temp files are removed only if this process created them; if the rename fails the backup is kept and the original untouched.
+- Task 7 (security review): git runs hardened: `-c core.fsmonitor=false -c core.hooksPath=/dev/null`, `GIT_CONFIG_NOSYSTEM=1`, `LC_ALL=C`, `GIT_DIR`/`GIT_WORK_TREE`/`GIT_INDEX_FILE` removed, stdin null, `check-ignore --no-index`. The user's global config (global excludes) is kept.
+- Task 7 (INV-11): "outside a git work tree" only when git is missing or says "not a git repository"; any other git failure (e.g. dubious ownership, broken `.git`) refuses the import.
+- Task 8 (dispatched with): `preflight` runs before the file is read and before the prompt; the file is read via the canonical `Target.path`; the summary mentions that the file is now mode 0600; `rewrite` returns `Zeroizing<Vec<u8>>`, file bytes are read into `Zeroizing<Vec<u8>>`, the output `String` uses `with_capacity`. The manual Touch ID test must exercise the real Proton `create_custom` and duplicate-title paths (they have no automated test).
 
 ### Deferred minor findings (for the final review)
 - Audit/edit field names are joined with `,` although `validate_segment` allows commas (pre-existing pattern; env keys cannot contain commas).
