@@ -34,7 +34,7 @@
 
 ## Execution status
 
-Executed subagent-driven on branch `feat/env-import`. Ticked steps are done and reviewed.
+Executed subagent-driven on branch `feat/env-import`. Ticked steps are done and reviewed. Final whole-branch review: one Critical (`--type login` sent a note Proton refuses) and follow-ups fixed in 06d84b8..6755162, re-reviewed clean. Remaining: the owner's manual Touch ID run of MANUAL_TESTS D8 (D8.1–D8.12).
 
 | Task | Status | Commits |
 |---|---|---|
@@ -59,6 +59,7 @@ Executed subagent-driven on branch `feat/env-import`. Ticked steps are done and 
 - Task 7 (INV-11): "outside a git work tree" only when git is missing or says "not a git repository"; any other git failure (e.g. dubious ownership, broken `.git`) refuses the import.
 - Task 8: order is terminal check → `preflight` → read (canonical `Target.path`, into `Zeroizing<Vec<u8>>`) → parse → checklist → rewrite + self-check → one create request → backup + atomic rewrite. `rewrite` returns `Zeroizing<Vec<u8>>`. Superseded lines are listed on stderr; ambiguous/reserved rows are listed as not importable and are not selectable. The summary mentions mode 0600. The tracked-backup refusal mentions `git rm --cached`. `dialoguer` draws on stderr; Esc/Ctrl-C in the checklist exit 0 with "aborted, nothing changed"; Ctrl-C while waiting for the daemon exits 1 and says to check whether the item exists. The test-only `PresetSelector` exists only with the `insecure-dev` feature.
 - Task 8 (implementer addition, reviewed): before the prompt the rewritten file is re-parsed and must read back exactly the new references, so a title that would break the file is refused before anything is created.
+- Final review: `env import --type login` stores no source note (Proton logins take none); the daemon refuses kind/field mismatches (login+note, note|custom+username/url/password) before the prompt; keys that differ only in case are refused before the checklist naming both lines; if the file changes while the prompt is open, the item is kept but the file is not rewritten and no backup is written.
 - Task 8 consequence: a re-run refuses while `<FILE>.pgate-backup` exists (preflight runs first); delete the backup once `pgate run` works, as the summary says.
 
 ### Deferred minor findings (for the final review)
