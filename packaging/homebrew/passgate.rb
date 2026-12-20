@@ -1,13 +1,13 @@
-# Homebrew cask for the applab-nl/homebrew-tap tap (Casks/passgate.rb there).
+# Homebrew cask for the dviersel/homebrew-tap tap (Casks/passgate.rb there).
 # After a release, update version and sha256 (release.sh prints the sha256).
 cask "passgate" do
   version "0.3.0"
   sha256 "1dabbb84669116b36268e34f00c86d0896443cfe8cef81a211eee5048bbb8281"
 
-  url "https://github.com/applab-nl/passgate/releases/download/v#{version}/Passgate-#{version}.zip"
+  url "https://github.com/dviersel/passgate/releases/download/v#{version}/Passgate-#{version}.zip"
   name "Passgate"
   desc "Touch ID gated command-line client for Proton Pass (unofficial)"
-  homepage "https://github.com/applab-nl/passgate"
+  homepage "https://github.com/dviersel/passgate"
 
   livecheck do
     url :url

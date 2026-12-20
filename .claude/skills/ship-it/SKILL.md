@@ -209,11 +209,11 @@ Ask with `AskUserQuestion`: "PR #N bumped passgate to v<ver>. Run the signed rel
 2. Run `packaging/macos/release.sh` from `$ROOT`. It builds, signs and notarizes (Touch ID prompts via pgate: tell the user to watch for them, one for the signing keychain and one for the notary key), then pushes tag `v<ver>` and creates the GitHub release with `Passgate-<ver>.zip` and `.sha256`. Pass = exit 0 and `gh release view v<ver>` shows both assets. `pgate: not approved` (exit 3) means a Touch ID prompt was cancelled or timed out: nothing was tagged or published, so ask the user to be ready and rerun.
 3. Verify the published zip, not the local build: `gh release download v<ver>` into a temp dir, `shasum -a 256 -c` the `.sha256`, unzip, then `codesign --verify --strict --test-requirement="=<the requirement in passgate.rb's postflight>" pgate`, `spctl -a -t install -vv pgate` (expect `Notarized Developer ID`) and `pgate --version` (expect `<ver>`).
 4. Update `version` and `sha256` in `packaging/homebrew/passgate.rb` from the `.sha256` asset. That edit goes on a new branch (`chore/cask-v<ver>`) and ships through this skill, since `main` is never committed to directly.
-5. Publish the cask to the tap `applab-nl/homebrew-tap` (what `brew` actually reads), once step 4's cask is final:
+5. Publish the cask to the tap `dviersel/homebrew-tap` (what `brew` actually reads), once step 4's cask is final:
    - Clone the tap into a temp dir (outside any worktree). Its `Casks/passgate.rb` must equal the repo's **previous** cask (`git show <previous-release-commit>:packaging/homebrew/passgate.rb`). If it differs, someone changed the tap by hand: stop and show the diff instead of overwriting it.
    - Branch `cask-v<ver>`, copy the new `packaging/homebrew/passgate.rb` to `Casks/passgate.rb`, `git add` it, commit `🔧 chore(passgate): v<ver>` (global git identity), push, and open a PR on the tap. Never push the tap's `main` directly.
-   - The tap has no CI (`brew style` can't load a cask from a path), so merge once `mergeStateStatus` is `CLEAN`: `gh pr merge <n> -R applab-nl/homebrew-tap --merge --delete-branch`.
-   - Pass = `gh api repos/applab-nl/homebrew-tap/contents/Casks/passgate.rb --jq .content | base64 -D` shows the new `version` and `sha256`.
+   - The tap has no CI (`brew style` can't load a cask from a path), so merge once `mergeStateStatus` is `CLEAN`: `gh pr merge <n> -R dviersel/homebrew-tap --merge --delete-branch`.
+   - Pass = `gh api repos/dviersel/homebrew-tap/contents/Casks/passgate.rb --jq .content | base64 -D` shows the new `version` and `sha256`.
 
 **Later**: print the RELEASING.md §4 steps in one block, plus the tap step above.
 

@@ -2,7 +2,7 @@
 
 Instructions for Claude (or a person) to set up macOS code signing and notarization in **another project**, with the secrets guarded by Passgate. Afterwards, signing and notarizing each ask for Touch ID instead of the login keychain password, and no other process running as the user can use the signing key without that approval.
 
-The reference implementation is Passgate's own packaging (paths relative to https://github.com/applab-nl/passgate):
+The reference implementation is Passgate's own packaging (paths relative to https://github.com/dviersel/passgate):
 
 | File | Role |
 |---|---|
