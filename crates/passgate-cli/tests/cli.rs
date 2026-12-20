@@ -518,3 +518,20 @@ fn env_import_as_login_stores_hidden_fields_and_no_note() {
     assert_eq!(key["secret"], true);
     assert!(fields.iter().all(|f| f["name"] != "note"), "no note: {fields:?}");
 }
+
+#[test]
+fn env_import_skips_keys_that_differ_only_in_case() {
+    let e = Env::start();
+    e.user("approve");
+    let f = e.env_file("api_key=dummyvalue123\nAPI_KEY=dummyvalue456\n");
+    let out = e.env_import(&f).output().unwrap();
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(out.status.success(), "{stderr}");
+    assert!(stderr.contains("line 2: API_KEY clashes with line 1"), "{stderr}");
+    assert!(!stderr.contains("duplicate field name"), "{stderr}");
+    assert!(stderr.contains("Moved 1 value to"), "{stderr}");
+    assert_eq!(
+        std::fs::read_to_string(&f).unwrap(),
+        "api_key=\"pass://Work/proj .env/api_key\"\nAPI_KEY=dummyvalue456\n"
+    );
+}

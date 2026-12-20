@@ -6,6 +6,7 @@
 //! rewritten after the daemon confirms the item exists with every selected
 //! field. Values never reach stdout, stderr or argv (INV-9).
 
+use std::collections::HashMap;
 use std::io::IsTerminal as _;
 use std::path::Path;
 
@@ -50,15 +51,25 @@ pub async fn run(
 
     // Offerable rows, each with the index of its assignment.
     let mut rows: Vec<(usize, Row)> = Vec::new();
+    // Lower-cased key -> line of the first offered row: the daemon refuses
+    // field names that repeat ignoring case, so later ones are not offered.
+    let mut offered: HashMap<String, usize> = HashMap::new();
     for (i, a) in assignments.iter().enumerate() {
         match a.status {
             RowStatus::Reference | RowStatus::Empty => {}
             RowStatus::Superseded => eprintln!("line {}: {} earlier assignment left as is", a.line, a.key),
             RowStatus::Importable | RowStatus::Ambiguous => {
                 let row = classify(kind, a);
-                match row.blocked {
-                    Some(reason) => eprintln!("line {}: {} not importable ({reason})", a.line, a.key),
-                    None => rows.push((i, row)),
+                if let Some(reason) = row.blocked {
+                    eprintln!("line {}: {} not importable ({reason})", a.line, a.key);
+                } else if let Some(first) = offered.get(&a.key.to_ascii_lowercase()) {
+                    eprintln!(
+                        "line {}: {} clashes with line {first} (field names are matched ignoring case)",
+                        a.line, a.key
+                    );
+                } else {
+                    offered.insert(a.key.to_ascii_lowercase(), a.line);
+                    rows.push((i, row));
                 }
             }
         }
