@@ -32,6 +32,38 @@
 4. **A key assigned twice, last one already a `pass://` reference**: nothing offered for that key, and the earlier literal line is reported as "earlier assignment left as is" so the user knows plaintext remains. Test in Task 5.
 5. **Non-UTF-8 file or more than 200 importable rows ticked**: refuse with a clear message before any prompt (the CLI checks the count too, so the daemon's limit is never the first to say so). Tests in Tasks 5 and 8.
 
+## Execution status
+
+Executed subagent-driven on branch `feat/env-import`. Ticked steps are done and reviewed.
+
+| Task | Status | Commits |
+|---|---|---|
+| 1 Domain | done, reviewed | 7308406 |
+| 2 Protocol and daemon | done, reviewed (1 fix round) | 0b67d11, d960d56 |
+| 3 Backends | done, reviewed | e233e44 |
+| 4 `item create --type custom` | done, reviewed | 225c2dc, f38eb94 |
+| 5 Env document | done, reviewed (1 fix round) | d269b7c, 4dfce5d |
+| 6 Classification | done, reviewed | 34fae1b |
+| 7 Backup and rewrite | done, in review | 1610aaf |
+| 8 `env import` command | pending | |
+
+### Changes from the plan (rulings during execution)
+- Task 1/2: the create prompt's `Fields (values hidden): …` line is capped at `MAX_LINE_CHARS` and, when not all names fit, ends with `… and N more` (spec INV-6 wording). The create audit record lists field names (`fields: A,B`), never values.
+- Task 2: tests strengthened: a live read grant does not cover a create with fields (new prompt required); RED evidence recorded for the pre-prompt validation.
+- Task 3: the Proton adapter checks for an existing active item with the same title before creating (exact match, as `matching::select_item`).
+- Task 4: the rule "a note or custom item takes no username, url or password" lives only in the backends; the testkit fake vault mirrors Proton (also for Note). No CLI duplicate.
+- Task 5: `Document`/`Line` have no derived `Debug` (hand-written, redacted: line count only); raw line text is `Zeroizing<String>`. `rewrite` returns `Result` and refuses a replacement for a line without a value (out of range, 0, comment), checked before building output, so plaintext can never be left behind silently. CRLF value tests added.
+- Task 6: `blocked` precedence: status Ambiguous → `"ambiguous value"`, else `new_field_problem`; Reference/Empty/Superseded → `"not importable"`; blocked rows are never preselected. Boolean shape also accepts yes/no/on/off.
+- Task 7 (dispatched with): `commit` takes `&[u8]` (caller owns `Zeroizing` buffers); temp file in the same directory with a unique suffix, mode 0600, removed on failure; if the rename fails the backup is kept and the original untouched; `git` missing = outside a work tree.
+- Task 8 (to carry): `rewrite` returns `Zeroizing<Vec<u8>>`, file bytes are read into `Zeroizing<Vec<u8>>`, the output `String` uses `with_capacity`. The manual Touch ID test must exercise the real Proton `create_custom` and duplicate-title paths (they have no automated test).
+
+### Deferred minor findings (for the final review)
+- Audit/edit field names are joined with `,` although `validate_segment` allows commas (pre-existing pattern; env keys cannot contain commas).
+- `item create --type note|custom --username …` is refused only after the Touch ID prompt (pre-existing for note).
+- `me.items` decrypts the whole vault on each create (one create per file, acceptable).
+- Classification: spaces count as a symbol, so long prose values pre-tick as "looks random" (spec-literal; the user can untick). Test breadth: other random prefixes, 19/20 length boundary, `127.0.0.1`.
+- `K=pass://… # x` is classified Reference before ambiguity (never offered, harmless).
+
 ---
 
 ### Task 1: Domain — Custom kind, field names on Create, prompt line, field-name rules
@@ -50,14 +82,14 @@
   - `pub const MAX_NEW_ITEM_FIELDS: usize = 200;` in `naming.rs`.
   - `pub fn new_field_problem(kind: ItemKind, name: &str) -> Option<&'static str>` in `naming.rs`: `None` if usable; otherwise a short reason: `"not a valid reference field"` (fails `validate_segment`), or `"reserved field name"` (case-insensitive match with a built-in name for that kind: all kinds `title`, `note`; login also `username`, `password`, `email`, `url`, `urls`, `totp`, `totp_uri`).
 
-- [ ] **Step 1: Write failing tests**
+- [x] **Step 1: Write failing tests**
   - `operation.rs`: `assert_eq!(ItemKind::Custom.as_str(), "custom");`
   - `naming.rs`: `new_field_problem(ItemKind::Custom, "API_KEY") == None`; `new_field_problem(ItemKind::Login, "PASSWORD") == Some("reserved field name")`; `new_field_problem(ItemKind::Custom, "PASSWORD") == None`; `new_field_problem(ItemKind::Custom, "Note") == Some("reserved field name")`; `new_field_problem(ItemKind::Custom, "a/b") == Some("not a valid reference field")`.
   - `prompt/tests.rs`: `inv6_create_prompt_lists_field_names`: `Operation::Create { vault: "Local secrets", kind: Custom, title: "cvmeister .env.local", fields: ["ANTHROPIC_API_KEY","STRIPE_WEBHOOK_SECRET"] }` → title `Create custom item "cvmeister .env.local" (Local secrets)`, a body line `Fields (values hidden): ANTHROPIC_API_KEY, STRIPE_WEBHOOK_SECRET`; snapshot. `inv6_create_prompt_field_list_is_bounded`: 200 fields of 40 chars → total length within `MAX_PROMPT_CHARS` and ends with the existing truncation marker. Existing Create cases get `fields: vec![]` and render no Fields line.
-- [ ] **Step 2: Run** `cargo nextest run -p passgate-domain` — expect compile failures/FAIL.
-- [ ] **Step 3: Implement.** Add the variant/field; in the prompt body, `Operation::Create { fields, .. } if !fields.is_empty()` pushes `Fields (values hidden): …` using the same name escaping and the remaining char budget as the Edit line (truncate with the existing marker). Update `test_support.rs` and every `Operation::Create` construction in the workspace (`grep -rn "Operation::Create" crates`).
-- [ ] **Step 4: Run** `cargo nextest run -p passgate-domain`, review and accept snapshots with `cargo insta review` — PASS.
-- [ ] **Step 5: Commit** `✨ feat(domain): custom item kind and field names on create`
+- [x] **Step 2: Run** `cargo nextest run -p passgate-domain` — expect compile failures/FAIL.
+- [x] **Step 3: Implement.** Add the variant/field; in the prompt body, `Operation::Create { fields, .. } if !fields.is_empty()` pushes `Fields (values hidden): …` using the same name escaping and the remaining char budget as the Edit line (truncate with the existing marker). Update `test_support.rs` and every `Operation::Create` construction in the workspace (`grep -rn "Operation::Create" crates`).
+- [x] **Step 4: Run** `cargo nextest run -p passgate-domain`, review and accept snapshots with `cargo insta review` — PASS.
+- [x] **Step 5: Commit** `✨ feat(domain): custom item kind and field names on create`
 
 ### Task 2: Protocol and daemon — fields on NewItem, validation before prompt
 
@@ -72,14 +104,14 @@
 - Consumes: Task 1 `Operation::Create{fields}`, `new_field_problem`, `MAX_NEW_ITEM_FIELDS`.
 - Produces: `NewItem { …, #[serde(default)] pub fields: Vec<FieldChange> }` (reuses proto `FieldChange { field, value: SecretValue }`). `PROTOCOL_VERSION = 3`.
 
-- [ ] **Step 1: Write failing tests**
+- [x] **Step 1: Write failing tests**
   - codec: round-trip a `NewItem` with two fields; decoding a v2-shaped `NewItem` (no `fields` key) yields `fields: vec![]`. The 201-field limit is enforced in the daemon (test below), not the codec.
   - `invariants.rs`: `inv6_create_with_fields_prompt_shows_names_not_values` (fake backend `prompts()` last entry contains `API_KEY` and not the canary value); `inv4_create_with_fields_needs_fresh_approval_and_allow_writes` (allow-writes off → denied, `h.prompts()` unchanged); `create_with_invalid_field_name_is_refused_before_prompt` (`"a/b"` and duplicate names case-insensitively → bad request, no prompt); `create_with_too_many_fields_is_refused_before_prompt` (201).
   - `inv9_logs.rs`: a create with a canary-valued field leaves no canary in logs or audit.
-- [ ] **Step 2: Run** `cargo nextest run -p passgate-proto -p passgate-daemon --features passgate-daemon/insecure-dev` — FAIL.
-- [ ] **Step 3: Implement.** `operation_for` maps `Request::Create(n)` to `Operation::Create { fields: n.fields.iter().map(|f| f.field.clone()).collect(), … }`. Before evaluation, reject (fail closed, no prompt) when `fields.len() > MAX_NEW_ITEM_FIELDS`, any `new_field_problem(kind, name)` is `Some`, or names repeat case-insensitively. Bump `PROTOCOL_VERSION` to 3 and fix version tests. ADR 0015: protocol v3 `NewItem.fields`, why one request (one prompt, no half-filled item), field kind Hidden, `dialoguer` dependency choice (Task 8).
-- [ ] **Step 4: Run** the same command — PASS.
-- [ ] **Step 5: Commit** `✨ feat(proto): create items with hidden fields in one request`
+- [x] **Step 2: Run** `cargo nextest run -p passgate-proto -p passgate-daemon --features passgate-daemon/insecure-dev` — FAIL.
+- [x] **Step 3: Implement.** `operation_for` maps `Request::Create(n)` to `Operation::Create { fields: n.fields.iter().map(|f| f.field.clone()).collect(), … }`. Before evaluation, reject (fail closed, no prompt) when `fields.len() > MAX_NEW_ITEM_FIELDS`, any `new_field_problem(kind, name)` is `Some`, or names repeat case-insensitively. Bump `PROTOCOL_VERSION` to 3 and fix version tests. ADR 0015: protocol v3 `NewItem.fields`, why one request (one prompt, no half-filled item), field kind Hidden, `dialoguer` dependency choice (Task 8).
+- [x] **Step 4: Run** the same command — PASS.
+- [x] **Step 5: Commit** `✨ feat(proto): create items with hidden fields in one request`
 
 ### Task 3: Backends — create Custom items with fields, refuse existing title
 
@@ -93,13 +125,13 @@
 - Produces: `VaultPort::create` semantics: an item whose fields are readable via `Item::field(name)`; `Err(VaultError::Invalid("an item titled \"<title>\" already exists in \"<vault>\""))` when the vault has an active item with exactly that title (exact match, same as `matching::select_item`).
 - Pure helper in proton: `fn hidden_extra_fields(fields: &[FieldChange]) -> Vec<CustomFieldPayload>` (Hidden content), used for login/note/custom payloads.
 
-- [ ] **Step 1: Write failing tests**
+- [x] **Step 1: Write failing tests**
   - fake vault: create Custom `"proj .env"` with fields `A`, `B` and note → `read_item` returns kind `"custom"`, fields `A`, `B`, `note`; second create with same title → `VaultError::Invalid` containing `already exists`; Login with `fields` → readable as extra fields, password absent.
   - proton unit: `hidden_extra_fields` yields `CustomFieldContentPayload::Hidden` for each, names preserved, order preserved.
-- [ ] **Step 2: Run** `cargo nextest run -p passgate-testkit -p passgate-proton` — FAIL.
-- [ ] **Step 3: Implement.** Fake vault: store fields; title check over items of that vault. Proton: before creating, `me.items(h, vault)` and refuse an active item with equal title; `ItemKind::Custom` → `h.client.create_custom(&share_id, CustomItemCreatePayload { title, note, sections: vec![], extra_fields: hidden_extra_fields(&fields) }, None)`; login/note pass `extra_fields` too. Custom rejects `username`/`url`/`password` like Note does.
-- [ ] **Step 4: Run** — PASS.
-- [ ] **Step 5: Commit** `✨ feat(proton): create custom items with hidden fields`
+- [x] **Step 2: Run** `cargo nextest run -p passgate-testkit -p passgate-proton` — FAIL.
+- [x] **Step 3: Implement.** Fake vault: store fields; title check over items of that vault. Proton: before creating, `me.items(h, vault)` and refuse an active item with equal title; `ItemKind::Custom` → `h.client.create_custom(&share_id, CustomItemCreatePayload { title, note, sections: vec![], extra_fields: hidden_extra_fields(&fields) }, None)`; login/note pass `extra_fields` too. Custom rejects `username`/`url`/`password` like Note does.
+- [x] **Step 4: Run** — PASS.
+- [x] **Step 5: Commit** `✨ feat(proton): create custom items with hidden fields`
 
 ### Task 4: CLI — `item create --type custom`
 
@@ -111,11 +143,11 @@
 - Consumes: `ItemKind::Custom`, `NewItem.fields` (send `vec![]`).
 - Produces: `KindArg::Custom`.
 
-- [ ] **Step 1: Failing test** `item_create_custom_with_note_from_stdin`: `pgate item create --vault Work --type custom --title X --password-stdin` with stdin `hello\n` → exit 0; then `pgate item view pass://Work/X` (or the fake's inspection used elsewhere in cli.rs) shows kind custom and no password field. `--type custom --username u` → exit non-zero, message mentions username.
-- [ ] **Step 2: Run** `cargo nextest run -p passgate-cli --features passgate-cli/insecure-dev,passgate-daemon/insecure-dev item_create_custom` — FAIL.
-- [ ] **Step 3: Implement** mapping: Custom → `(None, secret)` for `(password, note)`; help text `Read the password (login) or note text (note, custom) from stdin.`
-- [ ] **Step 4: Run** — PASS.
-- [ ] **Step 5: Commit** `✨ feat(cli): item create --type custom`
+- [x] **Step 1: Failing test** `item_create_custom_with_note_from_stdin`: `pgate item create --vault Work --type custom --title X --password-stdin` with stdin `hello\n` → exit 0; then `pgate item view pass://Work/X` (or the fake's inspection used elsewhere in cli.rs) shows kind custom and no password field. `--type custom --username u` → exit non-zero, message mentions username.
+- [x] **Step 2: Run** `cargo nextest run -p passgate-cli --features passgate-cli/insecure-dev,passgate-daemon/insecure-dev item_create_custom` — FAIL.
+- [x] **Step 3: Implement** mapping: Custom → `(None, secret)` for `(password, note)`; help text `Read the password (login) or note text (note, custom) from stdin.`
+- [x] **Step 4: Run** — PASS.
+- [x] **Step 5: Commit** `✨ feat(cli): item create --type custom`
 
 ### Task 5: Env file document model (line-preserving parse)
 
@@ -133,22 +165,22 @@
   pub enum RowStatus { Importable, Reference, Empty, Ambiguous, Superseded /*earlier duplicate*/ }
   impl Document {
       pub fn parse(bytes: &[u8]) -> Result<(Document, Vec<Assignment>), Failure>;
-      pub fn rewrite(&self, replace: &[(usize /*line*/, String /*new value text*/)]) -> Vec<u8>;
+      pub fn rewrite(&self, replace: &[(usize /*line*/, String /*new value text*/)]) -> Result<Vec<u8>, Failure>; // see Execution status: returns Zeroizing<Vec<u8>> after Task 8
   }
   ```
   `parse` fails (bad request, line numbers only, never content) when the bytes are not UTF-8 or when `envfile::parse` rejects the text.
 
-- [ ] **Step 1: Failing tests** (values in tests are dummies):
+- [x] **Step 1: Failing tests** (values in tests are dummies):
   - `ambiguous_values`: `A=abc # note` → Ambiguous; `B="x\ny"` (literal backslash) → Ambiguous; `C=${HOME}/x` and `D=$HOME` → Ambiguous; `E='$x'` → Ambiguous (conservative); `F="a#b"` → Importable.
   - `references_and_empty`: `G=pass://V/I/F` → Reference; `H=` → Empty.
   - `duplicates`: `K=one` then `K="pass://V/I/K"` → first Superseded, second Reference; `K=one` then `K=two` → first Superseded, second Importable.
   - `value_with_equals`: `T=abc==` → value `abc==`.
   - `rewrite_is_byte_exact`: input with comment, blank line, `export X=1`, `Y='s'`, CRLF line endings and no trailing newline; replacing Y's line with `"pass://V/T/Y"` changes only that value span; `export ` and `\r\n` kept; last line keeps missing newline.
   - `rejects_what_run_rejects`: a line `garbage` → Err mentioning `line 3`; bytes `[0xff]` → Err mentioning UTF-8.
-- [ ] **Step 2: Run** `cargo nextest run -p passgate-cli envimport::document` — FAIL.
-- [ ] **Step 3: Implement.** Split with `split_inclusive('\n')`; for each assignment record the byte span of the value (after `=`, trimmed, including quotes). Quote stripping and key rules identical to `envfile::parse`. Ambiguity rules exactly as listed in the spec's Parsing section.
-- [ ] **Step 4: Run** — PASS.
-- [ ] **Step 5: Commit** `✨ feat(cli): line-preserving env document for import`
+- [x] **Step 2: Run** `cargo nextest run -p passgate-cli envimport::document` — FAIL.
+- [x] **Step 3: Implement.** Split with `split_inclusive('\n')`; for each assignment record the byte span of the value (after `=`, trimmed, including quotes). Quote stripping and key rules identical to `envfile::parse`. Ambiguity rules exactly as listed in the spec's Parsing section.
+- [x] **Step 4: Run** — PASS.
+- [x] **Step 5: Commit** `✨ feat(cli): line-preserving env document for import`
 
 ### Task 6: Row classification (shape hints and pre-selection)
 
@@ -167,11 +199,11 @@
   ```
   Labels: `URL with credentials`, `local URL`, `URL`, `number`, `boolean`, `path`, `looks random`, `text`. `len` is the char count of the value.
 
-- [ ] **Step 1: Failing tests** (dummy values): `postgres://u:p@db.example.com/x` → UrlWithCredentials, preselected; `http://localhost:3000` → LocalUrl, not preselected; `3000` → Number; `true` → Boolean; `./certs/x.pem` → Path; `sk-` + 30 chars → LooksRandom, preselected; 24-char mixed-case+digit string under name `FOO` → LooksRandom, preselected; `hello` under `API_KEY` → preselected by name; `SUPABASE_ANON_KEY` with a JWT-like value → not preselected, note `public by design`; `NEXT_PUBLIC_SENTRY_DSN` → not preselected; `MY_PASSWORD` with value `5432` → not preselected (number shape forces untick); Login kind + key `PASSWORD` → blocked `reserved field name`; status Ambiguous → blocked `ambiguous value`.
-- [ ] **Step 2: Run** `cargo nextest run -p passgate-cli envimport::classify` — FAIL.
-- [ ] **Step 3: Implement** with the spec's exact rules (Selection section): name tokens KEY, SECRET, TOKEN, PASSWORD, PASSWD, PASS, PWD, PRIVATE, DSN, AUTH, CREDENTIAL, SALT, SIGNING; random prefixes `sk-`, `ghp_`, `xox`, `AKIA`, `eyJ`; random = len ≥ 20 with at least three of {lower, upper, digit, symbol}; forced untick for suffixes `_ANON_KEY`, `_PUBLISHABLE_KEY`, `_PUBLISHABLE_DEFAULT_KEY`, prefixes `NEXT_PUBLIC_`, `PUBLIC_`, `VITE_`, `EXPO_PUBLIC_`, and shapes LocalUrl/Number/Boolean/Path.
-- [ ] **Step 4: Run** — PASS.
-- [ ] **Step 5: Commit** `✨ feat(cli): classify env rows for import`
+- [x] **Step 1: Failing tests** (dummy values): `postgres://u:p@db.example.com/x` → UrlWithCredentials, preselected; `http://localhost:3000` → LocalUrl, not preselected; `3000` → Number; `true` → Boolean; `./certs/x.pem` → Path; `sk-` + 30 chars → LooksRandom, preselected; 24-char mixed-case+digit string under name `FOO` → LooksRandom, preselected; `hello` under `API_KEY` → preselected by name; `SUPABASE_ANON_KEY` with a JWT-like value → not preselected, note `public by design`; `NEXT_PUBLIC_SENTRY_DSN` → not preselected; `MY_PASSWORD` with value `5432` → not preselected (number shape forces untick); Login kind + key `PASSWORD` → blocked `reserved field name`; status Ambiguous → blocked `ambiguous value`.
+- [x] **Step 2: Run** `cargo nextest run -p passgate-cli envimport::classify` — FAIL.
+- [x] **Step 3: Implement** with the spec's exact rules (Selection section): name tokens KEY, SECRET, TOKEN, PASSWORD, PASSWD, PASS, PWD, PRIVATE, DSN, AUTH, CREDENTIAL, SALT, SIGNING; random prefixes `sk-`, `ghp_`, `xox`, `AKIA`, `eyJ`; random = len ≥ 20 with at least three of {lower, upper, digit, symbol}; forced untick for suffixes `_ANON_KEY`, `_PUBLISHABLE_KEY`, `_PUBLISHABLE_DEFAULT_KEY`, prefixes `NEXT_PUBLIC_`, `PUBLIC_`, `VITE_`, `EXPO_PUBLIC_`, and shapes LocalUrl/Number/Boolean/Path.
+- [x] **Step 4: Run** — PASS.
+- [x] **Step 5: Commit** `✨ feat(cli): classify env rows for import`
 
 ### Task 7: Backup and atomic rewrite
 
