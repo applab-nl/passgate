@@ -187,11 +187,6 @@ pub async fn run(cli: Cli) -> Result<(), Failure> {
                 KindArg::Note => ItemKind::Note,
                 KindArg::Custom => ItemKind::Custom,
             };
-            if kind == ItemKind::Custom && (username.is_some() || url.is_some()) {
-                return Err(Failure::bad_request(
-                    "a custom item takes no username or url; use --password-stdin for its text",
-                ));
-            }
             let secret = if password_stdin { Some(read_stdin_line()?) } else { None };
             let (password, note) = match kind {
                 ItemKind::Login => (secret, None),
