@@ -10,6 +10,8 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-17-prompt-sound-design.md`
 
+**Status:** Shipped in v0.3.0 (PR #10, merge 87b2ce5). All steps are done; the boxes were ticked afterwards, on 2026-12-20, from the merged code.
+
 ## Global Constraints
 
 - Sounds: exactly `Basso Blow Bottle Frog Funk Glass Hero Morse Ping Pop Purr Sosumi Submarine Tink`, played from `/System/Library/Sounds/<Name>.aiff`. No custom files.
@@ -48,7 +50,7 @@
   - `Policy::prompt_sound(&self) -> Option<SystemSound>`, `Policy::prompt_sound_repeat(&self) -> Option<Duration>` (`None` when 0), `Policy::with_prompt_sound(self, Option<SystemSound>) -> Self`, `Policy::with_prompt_sound_repeat(self, u64) -> Result<Self, PolicyError>`. `Policy::new(ttl, run, writes)` unchanged (sound defaults).
   - `PolicyChange::PromptSound(Option<SystemSound>)`, `PolicyChange::PromptSoundRepeat(u64)` (enum stays `Copy`).
 
-- [ ] **Step 1: Write failing tests**
+- [x] **Step 1: Write failing tests**
 
 ```rust
 // policy.rs tests
@@ -94,13 +96,13 @@ fn sound_names_parse_case_insensitively() {
 
 Also add to `prompt/tests.rs` the four new `ChangePolicy` operations to the titles list.
 
-- [ ] **Step 2: Run** `cargo nextest run -p passgate-domain` — Expected: compile FAIL (`SystemSound` undefined).
+- [x] **Step 2: Run** `cargo nextest run -p passgate-domain` — Expected: compile FAIL (`SystemSound` undefined).
 
-- [ ] **Step 3: Implement.** In `Policy`/`RawPolicy` add `prompt_sound: Option<SystemSound>` with `#[serde(default, skip_serializing_if = "Option::is_none")]` and `prompt_sound_repeat_secs: u64` with `#[serde(default, skip_serializing_if = "is_zero")]`; `TryFrom<RawPolicy>` validates via `with_prompt_sound_repeat`. Prompt titles (exact copy): `"Turn on prompt sound ({name})"`, `"Turn off prompt sound"`, `"Repeat prompt sound every {s} seconds"`, `"Play prompt sound once"` (for 0). Extend `test_support.rs` strategy with the new variants.
+- [x] **Step 3: Implement.** In `Policy`/`RawPolicy` add `prompt_sound: Option<SystemSound>` with `#[serde(default, skip_serializing_if = "Option::is_none")]` and `prompt_sound_repeat_secs: u64` with `#[serde(default, skip_serializing_if = "is_zero")]`; `TryFrom<RawPolicy>` validates via `with_prompt_sound_repeat`. Prompt titles (exact copy): `"Turn on prompt sound ({name})"`, `"Turn off prompt sound"`, `"Repeat prompt sound every {s} seconds"`, `"Play prompt sound once"` (for 0). Extend `test_support.rs` strategy with the new variants.
 
-- [ ] **Step 4: Run** `cargo nextest run -p passgate-domain`, then `cargo insta review` (accept only the new title lines). Expected: PASS.
+- [x] **Step 4: Run** `cargo nextest run -p passgate-domain`, then `cargo insta review` (accept only the new title lines). Expected: PASS.
 
-- [ ] **Step 5: Commit** `✨ feat(domain): prompt sound policy settings`
+- [x] **Step 5: Commit** `✨ feat(domain): prompt sound policy settings`
 
 ---
 
@@ -114,7 +116,7 @@ Also add to `prompt/tests.rs` the four new `ChangePolicy` operations to the titl
 - Consumes: Task 1 (`SystemSound`, `Policy::with_*`, `PolicyChange::PromptSound/PromptSoundRepeat`, `PolicyError::RepeatOutOfRange`).
 - Produces: `PolicyInfo { grant_ttl_secs, allow_run, allow_writes, prompt_sound: Option<SystemSound>, prompt_sound_repeat_secs: u64 }`.
 
-- [ ] **Step 1: Write failing tests**
+- [x] **Step 1: Write failing tests**
 
 ```rust
 // policy_store.rs tests: a file written before this change still verifies
@@ -151,13 +153,13 @@ async fn policy_set_rejects_repeat_out_of_range_without_prompting() {
 //         `prompt-sound: off` / `prompt-sound-repeat: once` for defaults.
 ```
 
-- [ ] **Step 2: Run** `cargo nextest run -p passgate-daemon -p passgate-cli -p passgate-proto --features passgate-daemon/insecure-dev,passgate-cli/insecure-dev` — Expected: FAIL.
+- [x] **Step 2: Run** `cargo nextest run -p passgate-daemon -p passgate-cli -p passgate-proto --features passgate-daemon/insecure-dev,passgate-cli/insecure-dev` — Expected: FAIL.
 
-- [ ] **Step 3: Implement.** `set_policy`: add `Policy::with_grant_ttl(self, u64) -> Result<Self, PolicyError>`, `with_allow_run(self, bool) -> Self`, `with_allow_writes(self, bool) -> Self` in `policy.rs` (Task 1 file), and build `next` as `current.clone().with_…(value)` for each variant, so no field is ever rebuilt from scratch. Validation in `operation_for` mirrors the TTL check for `PromptSoundRepeat` (0 or 5..=55) → `BadRequest`. CLI parse: `"prompt-sound"` → `off` ⇒ `None`, else `SystemSound::from_str`; `"prompt-sound-repeat"` → `u64`, range-checked. `print_policy` lines: `prompt-sound: Glass|off`, `prompt-sound-repeat: every 15 s|once`; JSON keys `prompt_sound` (string or null), `prompt_sound_repeat_secs`. Bump `PROTOCOL_VERSION` to 2 (message shapes changed; strict decoding means a mixed old/new pair must fail with the version error, not a decode error).
+- [x] **Step 3: Implement.** `set_policy`: add `Policy::with_grant_ttl(self, u64) -> Result<Self, PolicyError>`, `with_allow_run(self, bool) -> Self`, `with_allow_writes(self, bool) -> Self` in `policy.rs` (Task 1 file), and build `next` as `current.clone().with_…(value)` for each variant, so no field is ever rebuilt from scratch. Validation in `operation_for` mirrors the TTL check for `PromptSoundRepeat` (0 or 5..=55) → `BadRequest`. CLI parse: `"prompt-sound"` → `off` ⇒ `None`, else `SystemSound::from_str`; `"prompt-sound-repeat"` → `u64`, range-checked. `print_policy` lines: `prompt-sound: Glass|off`, `prompt-sound-repeat: every 15 s|once`; JSON keys `prompt_sound` (string or null), `prompt_sound_repeat_secs`. Bump `PROTOCOL_VERSION` to 2 (message shapes changed; strict decoding means a mixed old/new pair must fail with the version error, not a decode error).
 
-- [ ] **Step 4: Run** the local gate (Global Constraints). Expected: PASS.
+- [x] **Step 4: Run** the local gate (Global Constraints). Expected: PASS.
 
-- [ ] **Step 5: Commit** `✨ feat(policy): pgate policy set prompt-sound / prompt-sound-repeat`
+- [x] **Step 5: Commit** `✨ feat(policy): pgate policy set prompt-sound / prompt-sound-repeat`
 
 ---
 
@@ -175,7 +177,7 @@ async fn policy_set_rejects_repeat_out_of_range_without_prompting() {
   - `FakeBackend::cancellations(&self) -> usize`; fake `ask` sleeps its delay in ≤10 ms slices and returns `Timeout` (incrementing the counter) once cancelled.
   - `Daemon::with_approval_timeout(self, d: Duration) -> Self` (default `APPROVAL_TIMEOUT`); `Harness::start_with_timeout(policy: Option<Policy>, d: Duration)`.
 
-- [ ] **Step 1: Write failing tests**
+- [x] **Step 1: Write failing tests**
 
 ```rust
 // cancel.rs
@@ -194,17 +196,17 @@ async fn inv11_timeout_dismisses_prompt_and_denies() {
 }
 ```
 
-- [ ] **Step 2: Run** `cargo nextest run --workspace --features passgate-daemon/insecure-dev,passgate-cli/insecure-dev` — Expected: compile FAIL.
+- [x] **Step 2: Run** `cargo nextest run --workspace --features passgate-daemon/insecure-dev,passgate-cli/insecure-dev` — Expected: compile FAIL.
 
-- [ ] **Step 3: Implement.**
+- [x] **Step 3: Implement.**
   - `run_backend`: create `PromptCancel`, pass a clone into the blocking closure, call `cancel.cancel()` in the timeout arm; use `self.approval_timeout` instead of the const.
   - macOS `confirm` and `unlock`: after `fresh_context`, `cancel.on_cancel(move || ctx.invalidate())`. `Retained<LAContext>` is not `Send`; wrap in a private newtype with `#[allow(unsafe_code)] unsafe impl Send` and a `// SAFETY:` citing that `LAContext` may be invalidated from any thread. In `unlock`, map the resulting `errSecUserCanceled`/auth-failed after `is_cancelled()` to `KeyError::Timeout`. `map_la_error` already maps `-4/-9` to denial.
   - Linux stub: add the parameter, ignore it.
   - Update all existing callers/tests of `confirm`/`unlock` to pass `&PromptCancel::default()`.
 
-- [ ] **Step 4: Run** the local gate. Expected: PASS. (On a Mac, the macOS backend unit tests compile but the real dialog is checked manually in Task 5.)
+- [x] **Step 4: Run** the local gate. Expected: PASS. (On a Mac, the macOS backend unit tests compile but the real dialog is checked manually in Task 5.)
 
-- [ ] **Step 5: Commit** `🐛 fix(daemon): dismiss the Touch ID dialog when an approval times out`
+- [x] **Step 5: Commit** `🐛 fix(daemon): dismiss the Touch ID dialog when an approval times out`
 
 ---
 
@@ -226,7 +228,7 @@ async fn inv11_timeout_dismisses_prompt_and_denies() {
   - `pub(crate) fn start_alert(player: Arc<dyn SoundPlayer>, sound: SystemSound, repeat: Option<Duration>) -> AlertTask` — tokio task: play, hold guard; with `repeat`, drop guard and replay every `repeat`; `AlertTask` aborts the task on drop.
   - `Components.sound: Arc<dyn SoundPlayer>`; `Harness.sound: RecordingPlayer`.
 
-- [ ] **Step 1: Write failing tests**
+- [x] **Step 1: Write failing tests**
 
 ```rust
 #[tokio::test(flavor = "multi_thread")]
@@ -258,13 +260,13 @@ async fn sound_stops_on_daemon_timeout() {
 }
 ```
 
-- [ ] **Step 2: Run** the daemon tests — Expected: FAIL.
+- [x] **Step 2: Run** the daemon tests — Expected: FAIL.
 
-- [ ] **Step 3: Implement.** In `run_backend`, before spawning the blocking call: `let p = self.precheck_policy().await;` and if `p.prompt_sound()` is `Some(s)`, `let _alert = start_alert(Arc::clone(&self.c.sound), s, p.prompt_sound_repeat());`. `_alert` lives to the end of `run_backend`, so every exit (answer, error, timeout) stops it. Do not touch `authorize`'s decision logic. Wire `AfplayPlayer` in the production macOS `Components` and `NoSound` in the insecure-dev one.
+- [x] **Step 3: Implement.** In `run_backend`, before spawning the blocking call: `let p = self.precheck_policy().await;` and if `p.prompt_sound()` is `Some(s)`, `let _alert = start_alert(Arc::clone(&self.c.sound), s, p.prompt_sound_repeat());`. `_alert` lives to the end of `run_backend`, so every exit (answer, error, timeout) stops it. Do not touch `authorize`'s decision logic. Wire `AfplayPlayer` in the production macOS `Components` and `NoSound` in the insecure-dev one.
 
-- [ ] **Step 4: Run** the local gate. Expected: PASS.
+- [x] **Step 4: Run** the local gate. Expected: PASS.
 
-- [ ] **Step 5: Commit** `✨ feat(daemon): play the prompt sound while Touch ID is waiting`
+- [x] **Step 5: Commit** `✨ feat(daemon): play the prompt sound while Touch ID is waiting`
 
 ---
 
@@ -274,7 +276,7 @@ async fn sound_stops_on_daemon_timeout() {
 - Create: `docs/decisions/0014-prompt-sound.md`
 - Modify: `docs/MANUAL_TESTS.md` (section C), `README.md` (policy settings list), `docs/THREAT_MODEL.md` (one line under residual risks only if it lists unverified reads; otherwise skip)
 
-- [ ] **Step 1: Write ADR 0014** (format of 0013: Status/Context/Decision/Consequences): sound settings live in the authenticated policy; while locked they are read via `peek_unverified` — tampering can only silence or change the chime, which a same-user process can do by muting audio anyway; never used for access decisions. Also records: timeout now invalidates the `LAContext`; why custom files and keychain storage were rejected; `PROTOCOL_VERSION` 2.
-- [ ] **Step 2: Add manual tests** C-n: (a) `pgate policy set prompt-sound Glass` asks Touch ID; next `pgate get` chimes once. (b) `prompt-sound-repeat 5`, leave the prompt: chimes every ~5 s; at 60 s the dialog closes and the chiming stops; `pgate` reports approval timed out. (c) Approve mid-repeat: no further chime. (d) Restart `pgated` (`launchctl kickstart -k`), first prompt still chimes.
-- [ ] **Step 3: README**: add the two settings to the policy table/list with defaults and allowed values.
-- [ ] **Step 4: Commit** `📝 docs: ADR 0014 and manual tests for the prompt sound`
+- [x] **Step 1: Write ADR 0014** (format of 0013: Status/Context/Decision/Consequences): sound settings live in the authenticated policy; while locked they are read via `peek_unverified` — tampering can only silence or change the chime, which a same-user process can do by muting audio anyway; never used for access decisions. Also records: timeout now invalidates the `LAContext`; why custom files and keychain storage were rejected; `PROTOCOL_VERSION` 2.
+- [x] **Step 2: Add manual tests** C-n: (a) `pgate policy set prompt-sound Glass` asks Touch ID; next `pgate get` chimes once. (b) `prompt-sound-repeat 5`, leave the prompt: chimes every ~5 s; at 60 s the dialog closes and the chiming stops; `pgate` reports approval timed out. (c) Approve mid-repeat: no further chime. (d) Restart `pgated` (`launchctl kickstart -k`), first prompt still chimes.
+- [x] **Step 3: README**: add the two settings to the policy table/list with defaults and allowed values.
+- [x] **Step 4: Commit** `📝 docs: ADR 0014 and manual tests for the prompt sound`
