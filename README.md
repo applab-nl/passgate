@@ -37,14 +37,14 @@ Requirements: macOS 13 (Ventura) or later on Apple silicon, Touch ID with at lea
 With Homebrew:
 
 ```sh
-brew install --cask applab-nl/tap/passgate
+brew install --cask dviersel/tap/passgate
 ```
 
 This installs the app and registers its background agent. It also puts `pgate` in `/usr/local/bin`, owned by root, and asks for your password to do so. It refuses if that folder is writable by your user, and it checks `pgate`'s signature first.
 
 Or by hand:
 
-1. Download `Passgate-<version>.zip` from [GitHub Releases](https://github.com/applab-nl/passgate/releases) and check it against the `.sha256` file next to it.
+1. Download `Passgate-<version>.zip` from [GitHub Releases](https://github.com/dviersel/passgate/releases) and check it against the `.sha256` file next to it.
 2. Unzip it and install both parts owned by root, so that a process running as you cannot replace them:
    ```sh
    sudo ditto Passgate.app /Applications/Passgate.app

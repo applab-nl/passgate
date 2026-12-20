@@ -66,7 +66,7 @@ Then follow `docs/MANUAL_TESTS.md`.
    packaging/macos/release.sh
    ```
    It builds, signs and notarizes, then pushes the tag `v<version>` and creates a GitHub release with `Passgate-<version>.zip` and its `.sha256`.
-3. Update `packaging/homebrew/passgate.rb` with the new version and sha256, and copy it to `applab-nl/homebrew-tap` as `Casks/passgate.rb` through a PR on the tap. The project's ship-it skill does steps 2 and 3 after a version-bump PR merges.
+3. Update `packaging/homebrew/passgate.rb` with the new version and sha256, and copy it to `dviersel/homebrew-tap` as `Casks/passgate.rb` through a PR on the tap. The project's ship-it skill does steps 2 and 3 after a version-bump PR merges.
 
 `.github/workflows/release.yml` is the CI equivalent. It builds with no secrets, then signs, then publishes, each in a separate job. It is skipped until the repository variable `APPLE_TEAM_ID` and the secrets listed in its header are set.
 
