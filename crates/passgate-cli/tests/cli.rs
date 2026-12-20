@@ -397,7 +397,7 @@ fn env_import_refuses_without_terminal() {
 
 /// INV-6, INV-9: values move into one item with one prompt; no value is printed.
 #[test]
-fn env_import_moves_preselected_values() {
+fn inv9_env_import_moves_preselected_values() {
     let e = Env::start();
     e.user("approve");
     let src = format!(
@@ -534,4 +534,21 @@ fn env_import_skips_keys_that_differ_only_in_case() {
         std::fs::read_to_string(&f).unwrap(),
         "api_key=\"pass://Work/proj .env/api_key\"\nAPI_KEY=dummyvalue456\n"
     );
+}
+
+#[test]
+fn env_import_refuses_existing_backup_before_the_checklist() {
+    let e = Env::start();
+    e.user("approve");
+    let src = "API_KEY=dummyvalue123\n";
+    let f = e.env_file(src);
+    std::fs::write(backup_of(&f), "old").unwrap();
+    let out = e.env_import(&f).output().unwrap();
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(!out.status.success(), "{stderr}");
+    assert!(stderr.contains("already exists"), "{stderr}");
+    assert!(!stderr.contains("Import from"), "no checklist: {stderr}");
+    assert_eq!(e.prompt_count(), 0);
+    assert_eq!(std::fs::read_to_string(&f).unwrap(), src);
+    assert_eq!(std::fs::read_to_string(backup_of(&f)).unwrap(), "old");
 }

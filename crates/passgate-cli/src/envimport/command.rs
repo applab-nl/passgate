@@ -135,7 +135,7 @@ pub async fn run(
         }
     };
     let Response::Created { .. } = response else {
-        return Err(Failure::unexpected(&response));
+        return Err(unexpected_create_response(&response, &target.path, &item_ref));
     };
 
     ensure_unchanged(&target, &bytes)
@@ -160,6 +160,11 @@ fn unchanged(mut f: Failure, path: &Path, item_ref: &ItemRef) -> Failure {
     };
     f.message = format!("{} ({} is unchanged{hint})", f.message, path.display());
     f
+}
+
+/// An unexpected reply to the create: the item may exist, the file is untouched.
+fn unexpected_create_response(response: &Response, path: &Path, item_ref: &ItemRef) -> Failure {
+    unchanged(Failure::unexpected(response), path, item_ref)
 }
 
 /// The checklist to use. A release build has only the interactive one, and
@@ -199,7 +204,7 @@ fn check_rewritten(rewritten: &[u8], replace: &[(usize, String)]) -> Result<(), 
         });
         if !ok {
             return Err(Failure::bad_request(format!(
-                "line {line}: the reference would not read back as written; choose another --title"
+                "line {line}: the reference would not read back as written; choose another --vault or --title"
             )));
         }
     }
@@ -227,10 +232,19 @@ mod tests {
     }
 
     #[test]
+    fn unexpected_create_response_says_the_file_is_unchanged() {
+        let r = ItemRef::new("V", "T", None).unwrap();
+        let f = unexpected_create_response(&Response::Ok, Path::new("/p/.env"), &r);
+        assert!(f.message.contains("/p/.env is unchanged"), "{}", f.message);
+        assert!(f.message.contains("check whether pass://V/T was created"), "{}", f.message);
+    }
+
+    #[test]
     fn check_rewritten_accepts_references_and_refuses_changed_values() {
         let replace = vec![(1, "\"pass://V/T/A\"".to_owned())];
         check_rewritten(b"A=\"pass://V/T/A\"\n", &replace).unwrap();
         let err = check_rewritten(b"A=\"other\"\n", &replace).unwrap_err();
         assert!(err.message.contains("line 1"), "{}", err.message);
+        assert!(err.message.contains("choose another --vault or --title"), "{}", err.message);
     }
 }
